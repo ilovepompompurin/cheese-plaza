@@ -5,32 +5,35 @@ const nodemailer = require("nodemailer");
 
 /* Send transactional emails using Resend */
 async function sendRatSocietyEmail(to, subject, text) {
-  const gmailUser = process.env.GMAIL_USER;
-  const gmailAppPassword = process.env.GMAIL_APP_PASSWORD;
+  const apiKey = process.env.RESEND_API_KEY;
 
-  if (!gmailUser || !gmailAppPassword) {
-    throw new Error("Gmail SMTP is not configured.");
+  if (!apiKey) {
+    throw new Error("Resend API key is not configured.");
   }
 
-  const transporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-      user: gmailUser,
-      pass: gmailAppPassword,
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
     },
+    body: JSON.stringify({
+      from: "Rat Society <noreply@mail.ratsociety.net>",
+      to: [to],
+      subject,
+      text,
+    }),
   });
 
-  return transporter.sendMail({
-    from: `"Rat Society" <${gmailUser}>`,
-    to,
-    subject,
-    text,
-  });
+  if (!response.ok) {
+    throw new Error(`Resend email failed: ${await response.text()}`);
+  }
+
+  return response.json();
 }
 /* Build a Rat Society email verification link */
 function createEmailVerificationLink(token) {
-  const gameUrl =
-    process.env.PUBLIC_GAME_URL || "https://cheese-plaza.onrender.com";
+  const gameUrl = process.env.PUBLIC_GAME_URL || "https://ratsociety.net";
 
   const url = new URL(gameUrl);
   url.searchParams.set("verifyEmail", token);
@@ -39,7 +42,7 @@ function createEmailVerificationLink(token) {
 }
 /* Build a secure password reset link */
 function createPasswordResetLink(token) {
-  const gameUrl = "https://cheese-plaza.onrender.com";
+  const gameUrl = "https://ratsociety.net";
 
   const url = new URL(gameUrl);
   url.searchParams.set("resetToken", token);
@@ -716,6 +719,7 @@ If you didn't create a Rat Society account, you can ignore this email.
         );
 
         const account = accountResult.rows[0];
+
         // Use the same response for unknown and already-verified accounts
         const genericResponse = {
           success: true,
