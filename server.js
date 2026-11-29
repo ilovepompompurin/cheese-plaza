@@ -1310,30 +1310,28 @@ If you didn't request this email, you can safely ignore it.
         return send(res, { error: "Password reset is unavailable." }, 503);
       }
 
-     if (
-  typeof token !== "string" ||
-  !/^[a-f0-9]{64}$/i.test(token)
-) {
-  return send(res, { error: "Invalid reset request." }, 400);
-}
+      const token = b.token;
+      const newPassword = b.password;
 
-if (
-  typeof newPassword !== "string" ||
-  newPassword.length < 8 ||
-  newPassword.length > 128 ||
-  !/[A-Z]/.test(newPassword) ||
-  !/[^a-zA-Z0-9\s]/.test(newPassword)
-) {
-  return send(
-    res,
-    {
-      error: "Password must be 8–128 characters and include at least one uppercase letter and one special character.",
-    },
-    400,
-  );
-}
-      ) {
+      if (typeof token !== "string" || !/^[a-f0-9]{64}$/i.test(token)) {
         return send(res, { error: "Invalid reset request." }, 400);
+      }
+
+      if (
+        typeof newPassword !== "string" ||
+        newPassword.length < 8 ||
+        newPassword.length > 128 ||
+        !/[A-Z]/.test(newPassword) ||
+        !/[^a-zA-Z0-9\s]/.test(newPassword)
+      ) {
+        return send(
+          res,
+          {
+            error:
+              "Password must be 8–128 characters and include at least one uppercase letter and one special character.",
+          },
+          400,
+        );
       }
 
       const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
