@@ -177,6 +177,12 @@
   <h3>Create New Password</h3>
 
   <p>Enter a new password for your Rat Society account.</p>
+  <p style="font-size: 12px;">
+  Password requirements:
+  <br>• At least 8 characters
+  <br>• At least 1 uppercase letter
+  <br>• At least 1 special character
+</p>
 
 
 <label for="newPassword">New Password</label>
@@ -185,7 +191,7 @@
     id="newPassword"
     type="password"
     autocomplete="new-password"
-    minlength="12"
+    minlength="8"
     maxlength="128"
   />
   <button
@@ -202,7 +208,7 @@
     id="confirmNewPassword"
     type="password"
     autocomplete="new-password"
-    minlength="12"
+    minlength="8"
     maxlength="128"
   />
   <button
@@ -286,7 +292,7 @@
     id="accountPassword"
     type="password"
     autocomplete="current-password"
-    minlength="12"
+    minlength="8"
     maxlength="128"
   />
 
@@ -541,7 +547,9 @@
     <!-- Admin Currency Manager (soower only) -->
 <div id="adminCurrencyManager" hidden>
   <h3>🧀 Admin Currency Manager</h3>
-
+<p id="adminTargetBalance">
+  Current balance: <strong>Loading...</strong>
+</p>
   <label for="adminCheeseAmount">Cheese amount</label>
   <input
     id="adminCheeseAmount"

@@ -79,12 +79,21 @@ async function initializeDatabase() {
       id UUID PRIMARY KEY,
       username VARCHAR(50) UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
-      cheese_balance INTEGER NOT NULL DEFAULT 200
+cheese_balance INTEGER NOT NULL DEFAULT 0
         CHECK (cheese_balance >= 0),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
-
+  // Store purchased outfits for registered players
+  await db.query(`
+  CREATE TABLE IF NOT EXISTS player_owned_clothes (
+    account_id UUID NOT NULL
+      REFERENCES player_accounts(id) ON DELETE CASCADE,
+    outfit_id TEXT NOT NULL,
+    purchased_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (account_id, outfit_id)
+  )
+`);
   // Add email support to existing player accounts
   await db.query(`
     ALTER TABLE player_accounts
@@ -275,13 +284,33 @@ function getPlayerSession(token) {
 
   return session;
 }
+// Server-authorized clothing prices
+const SERVER_CLOTHING_PRICES = Object.freeze({
+  outfit1: 50,
+  outfit2: 75,
+  outfit3: 100,
+  outfit4: 125,
+  outfit5: 150,
+  outfit6: 175,
+  outfit7: 200,
+  outfit8: 225,
+  outfit9: 250,
+});
+// Calculate refunds using trusted server prices
+function getClothingRefund(outfitId) {
+  if (!Object.hasOwn(SERVER_CLOTHING_PRICES, outfitId)) {
+    return null;
+  }
+
+  return Math.floor(SERVER_CLOTHING_PRICES[outfitId] * 0.5);
+}
 // Currency management is reserved for the registered soower account
 function canManagePlayerCurrency(token) {
   const session = getPlayerSession(token);
 
   return (
     session !== null &&
-    session.username === "soower" &&
+    session.username === "Soower" &&
     session.accountId != null
   );
 }
@@ -438,6 +467,7 @@ function send(res, obj, status = 200) {
 }
 function broadcast(r) {
   const data = JSON.stringify({
+    serverTime: Date.now(),
     players: [...r.players.values()].map(
       ({
         id,
@@ -453,6 +483,7 @@ function broadcast(r) {
         home,
         area,
         bio,
+        jumpStartTime,
       }) => ({
         id,
         isGuest: accountId == null,
@@ -467,6 +498,7 @@ function broadcast(r) {
         home,
         area,
         bio,
+        jumpStartTime: jumpStartTime || 0,
       }),
     ),
     chat: r.chat,
@@ -583,13 +615,16 @@ const server = http.createServer(async (req, res) => {
 
       if (
         typeof password !== "string" ||
-        password.length < 12 ||
-        password.length > 128
+        password.length < 8 ||
+        password.length > 128 ||
+        !/[A-Z]/.test(password) ||
+        !/[^a-zA-Z0-9\s]/.test(password)
       ) {
         return send(
           res,
           {
-            error: "Password must be between 12 and 128 characters.",
+            error:
+              "Password must be 8–128 characters and include at least one uppercase letter and one special character.",
           },
           400,
         );
@@ -614,6 +649,13 @@ const server = http.createServer(async (req, res) => {
           `INSERT INTO player_accounts (id, username, email, password_hash)
    VALUES ($1, $2, $3, $4)`,
           [id, username, email, passwordHash],
+        );
+        // Grant the free starter outfit to new accounts
+        await client.query(
+          `INSERT INTO player_owned_clothes
+   (account_id, outfit_id)
+   VALUES ($1, $2)`,
+          [id, "outfit1"],
         );
 
         await client.query(
@@ -1003,16 +1045,253 @@ If you didn't request this email, you can safely ignore it.
         return send(res, { error: "Currency update failed." }, 500);
       }
     }
-    // Check whether the current account can manage player currency
+    // Check admin permission and retrieve target balance
     if (
       u.pathname === "/account/currency-permission" &&
       req.method === "POST"
     ) {
       const allowed = canManagePlayerCurrency(b.token);
 
-      return send(res, {
-        canManageCurrency: allowed,
-      });
+      if (!allowed) {
+        return send(res, {
+          canManageCurrency: false,
+        });
+      }
+
+      if (!b.targetUsername) {
+        return send(res, {
+          canManageCurrency: true,
+        });
+      }
+
+      if (!db) {
+        return send(res, { error: "Database unavailable." }, 503);
+      }
+
+      try {
+        const result = await db.query(
+          `SELECT username, cheese_balance
+       FROM player_accounts
+       WHERE LOWER(username) = LOWER($1)`,
+          [b.targetUsername],
+        );
+
+        if (result.rows.length === 0) {
+          return send(res, { error: "Player not found." }, 404);
+        }
+
+        return send(res, {
+          canManageCurrency: true,
+          username: result.rows[0].username,
+          cheese_balance: result.rows[0].cheese_balance,
+        });
+      } catch (error) {
+        console.error("Admin balance lookup failed:", error);
+        return send(res, { error: "Balance lookup failed." }, 500);
+      }
+    }
+    // Retrieve the authenticated player's Cheese balance
+    if (u.pathname === "/account/cheese-balance" && req.method === "POST") {
+      const accountSession = getPlayerSession(b.token);
+
+      if (!accountSession || accountSession.accountId == null) {
+        return send(res, { error: "Not authorized." }, 401);
+      }
+
+      if (!db) {
+        return send(res, { error: "Database unavailable." }, 503);
+      }
+
+      try {
+        const result = await db.query(
+          `SELECT cheese_balance
+       FROM player_accounts
+       WHERE id = $1`,
+          [accountSession.accountId],
+        );
+
+        if (result.rows.length === 0) {
+          return send(res, { error: "Account not found." }, 404);
+        }
+
+        return send(res, {
+          success: true,
+          cheese_balance: result.rows[0].cheese_balance,
+        });
+      } catch (error) {
+        console.error("Cheese balance retrieval failed:", error);
+        return send(res, { error: "Unable to retrieve balance." }, 500);
+      }
+    }
+    // Purchase an outfit using server-controlled currency
+    if (u.pathname === "/account/buy-outfit" && req.method === "POST") {
+      const accountSession = getPlayerSession(b.token);
+
+      if (!accountSession || accountSession.accountId == null) {
+        return send(res, { error: "Not authorized." }, 401);
+      }
+
+      if (!db) {
+        return send(res, { error: "Database unavailable." }, 503);
+      }
+
+      const outfitId = b.outfitId;
+
+      if (
+        typeof outfitId !== "string" ||
+        !Object.hasOwn(SERVER_CLOTHING_PRICES, outfitId)
+      ) {
+        return send(res, { error: "Invalid outfit." }, 400);
+      }
+
+      const price = SERVER_CLOTHING_PRICES[outfitId];
+      const accountId = accountSession.accountId;
+      const client = await db.connect();
+
+      try {
+        await client.query("BEGIN");
+
+        const balance = await client.query(
+          `UPDATE player_accounts
+       SET cheese_balance = cheese_balance - $1
+       WHERE id = $2 AND cheese_balance >= $1
+       RETURNING cheese_balance`,
+          [price, accountId],
+        );
+
+        if (balance.rows.length === 0) {
+          await client.query("ROLLBACK");
+          return send(res, { error: "Not enough Cheese." }, 400);
+        }
+
+        const ownership = await client.query(
+          `INSERT INTO player_owned_clothes
+       (account_id, outfit_id)
+       VALUES ($1, $2)
+       ON CONFLICT DO NOTHING
+       RETURNING outfit_id`,
+          [accountId, outfitId],
+        );
+
+        if (ownership.rows.length === 0) {
+          await client.query("ROLLBACK");
+          return send(res, { error: "Outfit already owned." }, 409);
+        }
+
+        await client.query("COMMIT");
+
+        return send(res, {
+          success: true,
+          outfitId,
+          cheese_balance: balance.rows[0].cheese_balance,
+        });
+      } catch (error) {
+        await client.query("ROLLBACK");
+        console.error("Outfit purchase failed:", error);
+        return send(res, { error: "Purchase failed." }, 500);
+      } finally {
+        client.release();
+      }
+    }
+    // Sell an outfit using server-controlled refunds
+    if (u.pathname === "/account/sell-outfit" && req.method === "POST") {
+      const accountSession = getPlayerSession(b.token);
+
+      if (!accountSession || accountSession.accountId == null) {
+        return send(res, { error: "Not authorized." }, 401);
+      }
+
+      if (!db) {
+        return send(res, { error: "Database unavailable." }, 503);
+      }
+
+      const outfitId = b.outfitId;
+
+      if (
+        typeof outfitId !== "string" ||
+        !Object.hasOwn(SERVER_CLOTHING_PRICES, outfitId)
+      ) {
+        return send(res, { error: "Invalid outfit." }, 400);
+      }
+
+      const refund = Math.floor(SERVER_CLOTHING_PRICES[outfitId] * 0.5);
+      const accountId = accountSession.accountId;
+      const client = await db.connect();
+
+      try {
+        await client.query("BEGIN");
+
+        const balance = await client.query(
+          `UPDATE player_accounts
+       SET cheese_balance = cheese_balance + $1
+       WHERE id = $2
+       AND cheese_balance <= 2147483647 - $1
+       RETURNING cheese_balance`,
+          [refund, accountId],
+        );
+
+        if (balance.rows.length === 0) {
+          await client.query("ROLLBACK");
+          return send(res, { error: "Balance update failed." }, 400);
+        }
+
+        const ownership = await client.query(
+          `DELETE FROM player_owned_clothes
+       WHERE account_id = $1 AND outfit_id = $2
+       RETURNING outfit_id`,
+          [accountId, outfitId],
+        );
+
+        if (ownership.rows.length === 0) {
+          await client.query("ROLLBACK");
+          return send(res, { error: "Outfit not owned." }, 400);
+        }
+
+        await client.query("COMMIT");
+
+        return send(res, {
+          success: true,
+          outfitId,
+          refund,
+          cheese_balance: balance.rows[0].cheese_balance,
+        });
+      } catch (error) {
+        await client.query("ROLLBACK");
+        console.error("Outfit sale failed:", error);
+        return send(res, { error: "Sale failed." }, 500);
+      } finally {
+        client.release();
+      }
+    }
+    // Retrieve outfits owned by the authenticated player
+    if (u.pathname === "/account/owned-clothes" && req.method === "POST") {
+      const accountSession = getPlayerSession(b.token);
+
+      if (!accountSession || accountSession.accountId == null) {
+        return send(res, { error: "Not authorized." }, 401);
+      }
+
+      if (!db) {
+        return send(res, { error: "Database unavailable." }, 503);
+      }
+
+      try {
+        const result = await db.query(
+          `SELECT outfit_id
+       FROM player_owned_clothes
+       WHERE account_id = $1
+       ORDER BY purchased_at`,
+          [accountSession.accountId],
+        );
+
+        return send(res, {
+          success: true,
+          ownedClothes: result.rows.map((row) => row.outfit_id),
+        });
+      } catch (error) {
+        console.error("Outfit retrieval failed:", error);
+        return send(res, { error: "Unable to load outfits." }, 500);
+      }
     }
     /* Reset a Rat Society account password */
     if (u.pathname === "/account/reset-password" && req.method === "POST") {
@@ -1031,15 +1310,28 @@ If you didn't request this email, you can safely ignore it.
         return send(res, { error: "Password reset is unavailable." }, 503);
       }
 
-      const token = b.token;
-      const newPassword = b.password;
+     if (
+  typeof token !== "string" ||
+  !/^[a-f0-9]{64}$/i.test(token)
+) {
+  return send(res, { error: "Invalid reset request." }, 400);
+}
 
-      if (
-        typeof token !== "string" ||
-        !/^[a-f0-9]{64}$/i.test(token) ||
-        typeof newPassword !== "string" ||
-        newPassword.length < 12 ||
-        newPassword.length > 128
+if (
+  typeof newPassword !== "string" ||
+  newPassword.length < 8 ||
+  newPassword.length > 128 ||
+  !/[A-Z]/.test(newPassword) ||
+  !/[^a-zA-Z0-9\s]/.test(newPassword)
+) {
+  return send(
+    res,
+    {
+      error: "Password must be 8–128 characters and include at least one uppercase letter and one special character.",
+    },
+    400,
+  );
+}
       ) {
         return send(res, { error: "Invalid reset request." }, 400);
       }
@@ -1359,11 +1651,36 @@ If you did not request this, you can ignore this email.`,
 
       return send(res, { rooms: activeRooms });
     }
+    // Verify that a player owns the requested outfit
+    async function canEquipOutfit(accountId, outfitId) {
+      if (outfitId === "none") return true;
 
+      if (!accountId || !db) return false;
+
+      if (
+        typeof outfitId !== "string" ||
+        !Object.hasOwn(SERVER_CLOTHING_PRICES, outfitId)
+      ) {
+        return false;
+      }
+
+      try {
+        const result = await db.query(
+          `SELECT 1 FROM player_owned_clothes
+       WHERE account_id = $1 AND outfit_id = $2`,
+          [accountId, outfitId],
+        );
+
+        return result.rows.length > 0;
+      } catch (error) {
+        console.error("Outfit ownership check failed:", error);
+        return false;
+      }
+    }
     // Regular player login
     if (u.pathname === "/join") {
       console.log("Player joining with outfit:", b.shirt);
-      console.log("Server accepted outfit:", style(b).shirt);
+
       const room =
         String(b.room || "PLAZA")
           .toUpperCase()
@@ -1380,6 +1697,12 @@ If you did not request this, you can ignore this email.`,
       // Identify a player using their authenticated account session
       const accountSession = getPlayerSession(b.accountToken);
       const accountId = accountSession?.accountId ?? null;
+      // Validate the player's equipped outfit before joining
+      const joiningStyle = style(b);
+
+      if (!(await canEquipOutfit(accountId, joiningStyle.shirt))) {
+        joiningStyle.shirt = "none";
+      }
 
       const id = crypto.randomUUID();
       // Temporary account identifier (not yet authenticated)
@@ -1398,7 +1721,7 @@ If you did not request this, you can ignore this email.`,
         y: 520,
         last: Date.now(),
         emote: "",
-        ...style(b),
+        ...joiningStyle,
         home: home(b.home),
         area: "town",
       });
@@ -1413,6 +1736,13 @@ If you did not request this, you can ignore this email.`,
       if (Number.isFinite(b.x) && Number.isFinite(b.y)) {
         p.x = Math.max(25, Math.min(975, b.x));
         p.y = Math.max(25, Math.min(575, b.y));
+      }
+    } else if (u.pathname === "/jump") {
+      const now = Date.now();
+
+      // Prevent double jumping and jump spamming
+      if (now - (p.jumpStartTime || 0) >= 650) {
+        p.jumpStartTime = now;
       }
     } else if (u.pathname === "/area") {
       if (b.area === "town" || r.players.has(b.area)) {
@@ -1429,8 +1759,21 @@ If you did not request this, you can ignore this email.`,
         }
       }
     } else if (u.pathname === "/style") {
+      // Validate outfit ownership before updating appearance
+      const requestedStyle = style(b);
+
+      if (!(await canEquipOutfit(p.accountId, requestedStyle.shirt))) {
+        return send(
+          res,
+          {
+            error: "You do not own this outfit.",
+          },
+          403,
+        );
+      }
+
       // Update the player's appearance
-      Object.assign(p, style(b));
+      Object.assign(p, requestedStyle);
       p.color = color(b.color, p.color);
     } else if (u.pathname === "/bio") {
       // Save the player's biography on the multiplayer server

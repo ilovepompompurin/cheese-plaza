@@ -542,6 +542,7 @@ body.in-clothing-shop #clothingItems .clothing-item img {
   height: auto;
   max-width: none;
   object-fit: contain;
+  pointer-events: none;
 }
 
 
@@ -1441,6 +1442,8 @@ display: block;
 
   cursor: pointer;
   box-shadow: none !important;
+  position: relative;
+z-index: 5;
 }
 #gameCanvasWrapper {
   container-type: inline-size;
@@ -1449,7 +1452,7 @@ display: block;
 /* Button hover effect */
 #clothingItems .clothing-item button:hover {
   background: #347bc2 !important;
-  transform: scale(1.05);
+transform: scale(1.05);
 }
 
 /* Exit Shop button inside the dressing room */
@@ -2602,4 +2605,12 @@ background: #966746;
 #adminCurrencyMessage {
   margin: 0;
   font-size: 13px;
+}
+/* Prevent overlapping catalog items from blocking buttons */
+body.in-clothing-shop #clothingItems .clothing-item {
+  pointer-events: none;
+}
+
+body.in-clothing-shop #clothingItems .clothing-item button {
+  pointer-events: auto;
 }

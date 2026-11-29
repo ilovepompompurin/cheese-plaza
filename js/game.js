@@ -254,7 +254,21 @@ function checkShopEntrance() {
       // Switch to Cane's Threads
       currentShop = "clothing";
       document.body.classList.add("in-clothing-shop");
-      renderClothingCatalog();
+
+      Promise.all([syncCheeseBalance(), syncOwnedClothes()]).then(
+        ([balanceLoaded, wardrobeLoaded]) => {
+          if (currentShop !== "clothing") return;
+
+          const token = sessionStorage.getItem("cheeseAccountToken");
+
+          if (token && (!balanceLoaded || !wardrobeLoaded)) {
+            console.error("Unable to synchronize shop data.");
+            return;
+          }
+
+          renderClothingCatalog();
+        },
+      );
       const exitButton = document.getElementById("exitShop");
 
       if (exitButton) {
@@ -345,19 +359,16 @@ let session = null,
   lastSend = 0,
   stream;
 // Spacebar jumping animation
-let jumpStartTime = -Infinity;
+let serverTimeOffset = 0;
 const jumpDuration = 650; // Jump duration in milliseconds
 const jumpHeight = 45; // Maximum jump height
 
 function startJump() {
   if (!session || currentShop === "clothing") return;
 
-  const now = performance.now();
-
-  // Prevent double jumping
-  if (now - jumpStartTime < jumpDuration) return;
-
-  jumpStartTime = now;
+  api("/jump", {}).catch((error) => {
+    console.error("Jump request failed:", error);
+  });
 }
 let area = "town",
   editing = false,
@@ -458,8 +469,14 @@ $("saveNewPassword").onclick = async () => {
   message.hidden = false;
   message.textContent = "";
 
-  if (password.length < 12 || password.length > 128) {
-    message.textContent = "Password must contain 12–128 characters.";
+  if (
+    password.length < 8 ||
+    password.length > 128 ||
+    !/[A-Z]/.test(password) ||
+    !/[^a-zA-Z0-9\s]/.test(password)
+  ) {
+    message.textContent =
+      "Password must be 8–128 characters and include at least one uppercase letter and one special character.";
     return;
   }
 
@@ -526,11 +543,11 @@ if (savedAccountToken) {
   $("enter").disabled = true;
 
   api("/account/session", { token: savedAccountToken })
-    .then((result) => {
+    .then(async (result) => {
       if (!result.authenticated) {
         throw new Error("Session expired");
       }
-
+      await Promise.all([syncCheeseBalance(), syncOwnedClothes()]);
       // Restore the verified account
       $("name").value = result.username;
       $("enter").textContent = "Enter Plaza";
@@ -540,6 +557,8 @@ if (savedAccountToken) {
     .catch(() => {
       // Remove invalid or expired sessions
       sessionStorage.removeItem("cheeseAccountToken");
+      coins = 0;
+      ownedClothes = [];
 
       $("loginAccount").hidden = false;
       $("registerAccount").hidden = false;
@@ -581,6 +600,8 @@ $("logoutAccount").onclick = async () => {
 
   // Clear the account locally
   sessionStorage.removeItem("cheeseAccountToken");
+  coins = 0;
+  ownedClothes = [];
 
   // Restore Guest options
   $("loginAccount").hidden = false;
@@ -702,6 +723,7 @@ $("loginAccount").onclick = () => {
   $("togglePassword").title = "Show password";
   $("togglePassword").setAttribute("aria-label", "Show password");
   $("accountPassword").autocomplete = "current-password";
+  $("accountPassword").placeholder = "";
 
   $("error").textContent = "";
   $("accountUsername").focus();
@@ -776,9 +798,15 @@ $("accountSubmit").onclick = async () => {
       return;
     }
 
-    if (password.length < 12 || password.length > 128) {
+    if (
+      password.length < 8 ||
+      password.length > 128 ||
+      !/[A-Z]/.test(password) ||
+      !/[^a-zA-Z0-9\s]/.test(password)
+    ) {
       $("accountError").textContent =
-        "Password must contain 12–128 characters.";
+        "Password must be 8–128 characters and include at least one uppercase letter and one special character.";
+      $("accountError").hidden = false;
       return;
     }
   }
@@ -824,6 +852,9 @@ $("accountSubmit").onclick = async () => {
     }
 
     sessionStorage.setItem("cheeseAccountToken", result.token);
+    coins = 0;
+    ownedClothes = [];
+    await Promise.all([syncCheeseBalance(), syncOwnedClothes()]);
 
     /* Update account buttons after login */
     $("loginAccount").hidden = true;
@@ -875,8 +906,7 @@ $("registerAccount").onclick = () => {
   $("togglePassword").title = "Show password";
   $("togglePassword").setAttribute("aria-label", "Show password");
 
-  $("accountPassword").autocomplete = "new-password";
-
+  $("accountPassword").placeholder = "8+ characters, A-Z, special character";
   $("error").textContent = "";
   $("accountUsername").focus();
 };
@@ -927,9 +957,15 @@ $("enter").onclick = async () => {
     };
     stream.onmessage = (e) => {
       const d = JSON.parse(e.data);
+      if (Number.isFinite(d.serverTime)) {
+        serverTimeOffset = d.serverTime - Date.now();
+      }
       players = d.players;
       const p = players.find((p) => p.id === session.id);
       if (!me && p) me = { ...p };
+      if (me && p) {
+        me.jumpStartTime = p.jumpStartTime || 0;
+      }
       if (!p) {
         stream.close();
         location.reload();
@@ -1164,7 +1200,7 @@ canvas.onclick = (e) => {
         const buyButton = document.createElement("button");
         buyButton.textContent = window.caneSellItem ? "Sell" : "Buy";
 
-        buyButton.onclick = (event) => {
+        buyButton.onclick = async (event) => {
           event.stopPropagation();
 
           // Handle selling an owned outfit
@@ -1174,12 +1210,38 @@ canvas.onclick = (e) => {
             // Prevent selling an outfit twice
             if (!ownedClothes.includes(item.id)) return;
 
-            // Refund Cheese and remove ownership
-            coins += item.refund;
-            ownedClothes = ownedClothes.filter((id) => id !== item.id);
+            // Sell the outfit through the server
+            const token = sessionStorage.getItem("cheeseAccountToken");
 
-            localStorage.setItem("cheeseCoins", String(coins));
-            localStorage.setItem("ownedClothes", JSON.stringify(ownedClothes));
+            if (!token) {
+              dialogue.firstChild.textContent =
+                "🐭 Cane: Please log in to sell outfits.";
+              return;
+            }
+
+            buyButton.disabled = true;
+
+            try {
+              const result = await api("/account/sell-outfit", {
+                token,
+                outfitId: item.id,
+              });
+
+              if (!result.success) {
+                throw new Error(result.error || "Sale failed.");
+              }
+
+              coins = Number(result.cheese_balance);
+
+              ownedClothes = ownedClothes.filter(
+                (id) => id !== result.outfitId,
+              );
+            } catch (error) {
+              dialogue.firstChild.textContent = `🐭 Cane: ${error.message}`;
+              return;
+            } finally {
+              buyButton.disabled = false;
+            }
 
             // Unequip the outfit if currently wearing it
             if (saved.shirt === item.id) {
@@ -1214,18 +1276,38 @@ canvas.onclick = (e) => {
           const item = window.tryOnItem;
           if (!item) return;
 
-          // Check the player's Cheese balance
-          if (coins < item.price) {
-            dialogue.firstChild.textContent = `🐭 Cane: You need ${item.price} Cheese to buy this outfit!`;
+          // Purchase the outfit through the server
+          const token = sessionStorage.getItem("cheeseAccountToken");
+
+          if (!token) {
+            dialogue.firstChild.textContent =
+              "🐭 Cane: Please log in to purchase outfits.";
             return;
           }
 
-          // Purchase the outfit
-          coins -= item.price;
-          ownedClothes.push(item.id);
+          buyButton.disabled = true;
 
-          localStorage.setItem("cheeseCoins", String(coins));
-          localStorage.setItem("ownedClothes", JSON.stringify(ownedClothes));
+          try {
+            const result = await api("/account/buy-outfit", {
+              token,
+              outfitId: item.id,
+            });
+
+            if (!result.success) {
+              throw new Error(result.error || "Purchase failed.");
+            }
+
+            coins = Number(result.cheese_balance);
+
+            if (!ownedClothes.includes(result.outfitId)) {
+              ownedClothes.push(result.outfitId);
+            }
+          } catch (error) {
+            dialogue.firstChild.textContent = `🐭 Cane: ${error.message}`;
+            return;
+          } finally {
+            buyButton.disabled = false;
+          }
 
           // Return to the previously equipped outfit
           if (me) me.shirt = saved.shirt || "none";
@@ -1333,22 +1415,33 @@ canvas.onclick = (e) => {
     const selectedPlayerId = clickedPlayer.id;
     const accountToken = sessionStorage.getItem("cheeseAccountToken");
 
+    $("adminTargetBalance").textContent = "Current balance: Loading...";
+
     if (accountToken && !clickedPlayer.isGuest) {
       api("/account/currency-permission", {
         token: accountToken,
+        targetUsername: clickedPlayer.name,
       })
         .then((result) => {
-          // Only reveal controls if this profile is still selected
+          // Only update the currently selected profile
           if (
             result.canManageCurrency === true &&
             window.selectedCurrencyPlayerId === selectedPlayerId &&
+            sessionStorage.getItem("cheeseAccountToken") === accountToken &&
             $("publicProfile").open
           ) {
+            $("adminTargetBalance").textContent =
+              `Current balance: 🧀 ${result.cheese_balance}`;
+
             adminCurrencyManager.hidden = false;
           }
         })
-        .catch(() => {
-          adminCurrencyManager.hidden = true;
+        .catch((error) => {
+          console.error("Admin balance lookup failed:", error);
+
+          if (window.selectedCurrencyPlayerId === selectedPlayerId) {
+            adminCurrencyManager.hidden = true;
+          }
         });
     }
     previewPublicPlayer(clickedPlayer);
@@ -1736,6 +1829,14 @@ async function adjustPlayerCheese(action) {
     }
 
     message.textContent = `${result.username} now has ${result.cheese_balance} Cheese.`;
+    if (
+      window.selectedCurrencyPlayerId === targetPlayerId &&
+      $("publicProfile").open &&
+      sessionStorage.getItem("cheeseAccountToken") === token
+    ) {
+      $("adminTargetBalance").textContent =
+        `Current balance: 🧀 ${result.cheese_balance}`;
+    }
   } catch (error) {
     message.textContent = error.message || "Currency update failed.";
   } finally {
@@ -2119,20 +2220,21 @@ function avatar(p) {
   // Calculate hopping animation
   const phase = ((now / 1000) * hopSpeed) % 1;
 
-  const isJumping = performance.now() - jumpStartTime < jumpDuration;
-
-  const walkingHop =
-    isMoving && !(p.id === session?.id && isJumping)
-      ? 4 * phase * (1 - phase) * hopHeight
-      : 0;
-  // Animate the local player's jump using the existing hopping system
-  const jumpElapsed = now - jumpStartTime;
+  // Calculate the player's server-controlled jump
+  const jumpElapsed = Date.now() + serverTimeOffset - (p.jumpStartTime || 0);
   const jumpProgress = jumpElapsed / jumpDuration;
 
-  const jumpHop =
-    p.id === session?.id && jumpProgress >= 0 && jumpProgress < 1
-      ? 4 * jumpProgress * (1 - jumpProgress) * jumpHeight
-      : 0;
+  const isJumping = jumpProgress >= 0 && jumpProgress < 1;
+
+  // Preserve the normal walking animation
+  const walkingHop =
+    isMoving && !isJumping ? 4 * phase * (1 - phase) * hopHeight : 0;
+
+  // Display jumping for all players
+  const jumpHop = isJumping
+    ? 4 * jumpProgress * (1 - jumpProgress) * jumpHeight
+    : 0;
+
   const hop = walkingHop + jumpHop;
 
   const squash = isMoving
@@ -2420,21 +2522,82 @@ function tick(t) {
 }
 requestAnimationFrame(tick);
 
-let coins = Number(localStorage.getItem("cheeseCoins") ?? 200);
+let coins = 0;
+// Automatically refresh the player's Cheese balance
+let cheeseSyncInProgress = false;
 
-let ownedClothes;
-
-try {
-  ownedClothes = JSON.parse(
-    localStorage.getItem("ownedClothes") ?? '["outfit1"]',
-  );
-
-  if (!Array.isArray(ownedClothes)) {
-    ownedClothes = ["outfit1"];
+setInterval(async () => {
+  if (
+    currentShop !== "clothing" ||
+    !sessionStorage.getItem("cheeseAccountToken") ||
+    cheeseSyncInProgress
+  ) {
+    return;
   }
-} catch {
-  ownedClothes = ["outfit1"];
+
+  cheeseSyncInProgress = true;
+
+  try {
+    await syncCheeseBalance();
+  } finally {
+    cheeseSyncInProgress = false;
+  }
+}, 5000);
+// Retrieve the registered player's balance from the server
+async function syncCheeseBalance() {
+  const token = sessionStorage.getItem("cheeseAccountToken");
+
+  if (!token) return false;
+
+  try {
+    const result = await api("/account/cheese-balance", {
+      token,
+    });
+
+    if (
+      result.success &&
+      sessionStorage.getItem("cheeseAccountToken") === token
+    ) {
+      coins = Number(result.cheese_balance);
+
+      if (currentShop === "clothing") {
+        $("shopCoins").textContent = coins;
+      }
+
+      return true;
+    }
+  } catch (error) {
+    console.error("Cheese balance synchronization failed:", error);
+  }
+
+  return false;
 }
+// Retrieve the registered player's outfits from the server
+async function syncOwnedClothes() {
+  const token = sessionStorage.getItem("cheeseAccountToken");
+
+  if (!token) return false;
+
+  try {
+    const result = await api("/account/owned-clothes", {
+      token,
+    });
+
+    if (
+      result.success &&
+      Array.isArray(result.ownedClothes) &&
+      sessionStorage.getItem("cheeseAccountToken") === token
+    ) {
+      ownedClothes = result.ownedClothes;
+      return true;
+    }
+  } catch (error) {
+    console.error("Wardrobe synchronization failed:", error);
+  }
+
+  return false;
+}
+let ownedClothes = [];
 
 let currentShop = null;
 
