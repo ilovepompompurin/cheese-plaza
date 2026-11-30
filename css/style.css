@@ -3272,3 +3272,86 @@ transform-origin: center 27%;
 #gameCanvasWrapper #closet .profile-outfits h3 {
     display: none !important;
 }
+/* Cane's Threads catalog pagination */
+#clothingPagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+#clothingPagination button {
+  width: 42px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 20px;
+  background: #dea45c;
+  color: #76502d;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+#clothingPagination button:hover:not(:disabled) {
+  background: #a8c99a;
+}
+
+#clothingPagination button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+#clothingPageLabel {
+  font-size: 13px;
+  font-weight: bold;
+  color: #76502d;
+}
+/* Position pagination inside Cane's Threads catalog */
+body.in-clothing-shop #clothingPagination {
+  position: absolute;
+  bottom: 1%;
+  left: 0;
+  width: 92%;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+}
+/* Move catalog contents slightly upward */
+body.in-clothing-shop #clothingItems {
+  transform: translate(2%, -9%);
+}
+
+body.in-clothing-shop #clothingPagination {
+  bottom: 5%;
+}
+/* Accessory catalog thumbnail sizing */
+body.in-clothing-shop #clothingItems .accessory-item img {
+  display: block;
+  width: 70%;
+  height: 11.3cqw;
+  max-width: 70%;
+  object-fit: contain;
+  object-position: center bottom;
+  flex-shrink: 0;
+transform: translateY(-8%) scale(0.8);
+  transform-origin: center bottom;
+  margin: 0 auto;
+}
+/* Match accessory page height to clothing page */
+body.in-clothing-shop #clothingItems:has(.accessory-item) {
+  height: 94%;
+  grid-template-rows: repeat(3, 30%);
+}
+/* Keep accessory catalog slots consistent */
+body.in-clothing-shop #clothingItems:has(.accessory-item) {
+  height: 38.8cqw;
+  grid-template-rows: repeat(3, 30%);
+}
+
+body.in-clothing-shop #clothingItems .accessory-item {
+  min-height: 13.4cqw;
+  flex-shrink: 0;
+}

@@ -29,7 +29,33 @@ let caneDialogueIndex = 0;
 
 const clothingNPC = new Image();
 clothingNPC.src = "/assets/npcs/clothing-shopkeeper.png";
-
+// Accessory catalog data
+const accessoryCatalog = [
+  {
+    id: "accessory5",
+    name: "Accessory 5",
+    price: 50,
+    image: "/assets/characters/accessories/accessory5.png",
+  },
+  {
+    id: "accessory6",
+    name: "Accessory 6",
+    price: 75,
+    image: "/assets/characters/accessories/accessory6.png",
+  },
+  {
+    id: "accessory7",
+    name: "Accessory 7",
+    price: 100,
+    image: "/assets/characters/accessories/accessory7.png",
+  },
+  {
+    id: "accessory8",
+    name: "Accessory 8",
+    price: 125,
+    image: "/assets/characters/accessories/accessory8.png",
+  },
+];
 // Clothing catalog data
 const clothingCatalog = [
   {
@@ -91,28 +117,175 @@ const clothingCatalog = [
 // Clothing catalog pagination
 let clothingPage = 0;
 const clothingItemsPerPage = 9;
+// Automatically crop transparent accessory artwork
+function cropAccessoryThumbnail(image) {
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(image, 0, 0);
+
+  const { width, height } = canvas;
+  const pixels = ctx.getImageData(0, 0, width, height).data;
+
+  let left = width;
+  let right = -1;
+  let top = height;
+  let bottom = -1;
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const alpha = pixels[(y * width + x) * 4 + 3];
+
+      if (alpha > 0) {
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y);
+      }
+    }
+  }
+
+  if (right < left || bottom < top) return image.src;
+
+  const cropped = document.createElement("canvas");
+  cropped.width = right - left + 1;
+  cropped.height = bottom - top + 1;
+
+  cropped
+    .getContext("2d")
+    .drawImage(
+      canvas,
+      left,
+      top,
+      cropped.width,
+      cropped.height,
+      0,
+      0,
+      cropped.width,
+      cropped.height,
+    );
+
+  // Remove completely transparent columns
+  const cropCtx = cropped.getContext("2d");
+  const cropPixels = cropCtx.getImageData(
+    0,
+    0,
+    cropped.width,
+    cropped.height,
+  ).data;
+
+  const visibleColumns = [];
+
+  for (let x = 0; x < cropped.width; x++) {
+    for (let y = 0; y < cropped.height; y++) {
+      if (cropPixels[(y * cropped.width + x) * 4 + 3] > 0) {
+        visibleColumns.push(x);
+        break;
+      }
+    }
+  }
+
+  const compressed = document.createElement("canvas");
+  const gap = 12;
+
+  compressed.width = visibleColumns.length + gap;
+  compressed.height = cropped.height;
+
+  const compressedCtx = compressed.getContext("2d");
+
+  let destinationX = 0;
+  let gapAdded = false;
+
+  visibleColumns.forEach((x, i) => {
+    if (!gapAdded && i > 0 && x - visibleColumns[i - 1] > 12) {
+      destinationX += gap;
+      gapAdded = true;
+    }
+
+    compressedCtx.drawImage(
+      cropped,
+      x,
+      0,
+      1,
+      cropped.height,
+      destinationX,
+      0,
+      1,
+      cropped.height,
+    );
+
+    destinationX++;
+  });
+
+  return gapAdded
+    ? compressed.toDataURL("image/png")
+    : cropped.toDataURL("image/png");
+}
+
 function renderClothingCatalog() {
   const container = $("clothingItems");
   container.innerHTML = "";
 
   $("shopCoins").textContent = coins;
 
-  // Display only 9 clothing items per page
+  // Combine clothing and accessories into one shop catalog
+  const shopCatalog = [...clothingCatalog, ...accessoryCatalog];
+  // Calculate available catalog pages
+  const totalPages = Math.max(
+    1,
+    Math.ceil(shopCatalog.length / clothingItemsPerPage),
+  );
+
+  clothingPage = Math.max(0, Math.min(clothingPage, totalPages - 1));
+  // Update catalog pagination controls
+  $("clothingPageLabel").textContent = `${clothingPage + 1} / ${totalPages}`;
+
+  $("clothingPrev").disabled = clothingPage === 0;
+  $("clothingNext").disabled = clothingPage >= totalPages - 1;
+
+  // Display only 9 items per page
   const startIndex = clothingPage * clothingItemsPerPage;
-  const pageItems = clothingCatalog.slice(
+  const pageItems = shopCatalog.slice(
     startIndex,
     startIndex + clothingItemsPerPage,
   );
 
   pageItems.forEach((item) => {
-    const owned = ownedClothes.includes(item.id);
+    const isAccessory = item.id.startsWith("accessory");
+
+    const owned = isAccessory
+      ? ownedAccessories.includes(item.id)
+      : ownedClothes.includes(item.id);
 
     const card = document.createElement("div");
     card.className = "clothing-item";
 
+    // Apply separate styling to accessory items
+    if (item.id.startsWith("accessory")) {
+      card.classList.add("accessory-item");
+    }
+
     const image = document.createElement("img");
-    image.src = item.image;
     image.alt = item.name;
+
+    // Automatically crop accessory thumbnails
+    if (item.id.startsWith("accessory")) {
+      const original = new Image();
+
+      original.onload = () => {
+        image.src = cropAccessoryThumbnail(original);
+      };
+
+      original.onerror = () => {
+        image.src = item.image;
+      };
+
+      original.src = item.image;
+    } else {
+      image.src = item.image;
+    }
 
     const info = document.createElement("div");
     info.className = "clothing-item-info";
@@ -124,12 +297,14 @@ function renderClothingCatalog() {
     price.textContent = owned ? "Owned" : `${item.price} Cheese`;
 
     const button = document.createElement("button");
-    button.type = "button";
     button.textContent = owned ? "Sell" : "Try On";
+
     button.disabled = false;
 
     button.onclick = () => {
-      const isOwned = ownedClothes.includes(item.id);
+      const isOwned = item.id.startsWith("accessory")
+        ? ownedAccessories.includes(item.id)
+        : ownedClothes.includes(item.id);
 
       if (isOwned) {
         const refund = Math.floor(item.price * 0.5);
@@ -158,12 +333,14 @@ function renderClothingCatalog() {
         return;
       }
 
-      // Temporarily try on an unowned outfit
-      if (me) {
-        me.shirt = item.id;
+      // Temporarily preview the selected shop item
+      if (item.id.startsWith("accessory")) {
+        window.tryOnAccessory = item.id;
+        window.tryOnOutfit = null;
+      } else {
+        window.tryOnOutfit = item.id;
+        window.tryOnAccessory = null;
       }
-
-      window.tryOnOutfit = item.id;
       window.tryOnItem = {
         id: item.id,
         name: item.name,
@@ -193,6 +370,13 @@ function renderClothingCatalog() {
     card.append(image, info, button);
     container.appendChild(card);
   });
+  // Preserve the catalog grid on partially filled pages
+  for (let i = pageItems.length; i < clothingItemsPerPage; i++) {
+    const emptySlot = document.createElement("div");
+    emptySlot.className = "clothing-item";
+    emptySlot.style.visibility = "hidden";
+    container.appendChild(emptySlot);
+  }
 }
 
 // Shopping District building entrances
@@ -255,20 +439,25 @@ function checkShopEntrance() {
       currentShop = "clothing";
       document.body.classList.add("in-clothing-shop");
 
-      Promise.all([syncCheeseBalance(), syncOwnedClothes()]).then(
-        ([balanceLoaded, wardrobeLoaded]) => {
-          if (currentShop !== "clothing") return;
+      Promise.all([
+        syncCheeseBalance(),
+        syncOwnedClothes(),
+        syncOwnedAccessories(),
+      ]).then(([balanceLoaded, wardrobeLoaded, accessoriesLoaded]) => {
+        if (currentShop !== "clothing") return;
 
-          const token = sessionStorage.getItem("cheeseAccountToken");
+        const token = sessionStorage.getItem("cheeseAccountToken");
 
-          if (token && (!balanceLoaded || !wardrobeLoaded)) {
-            console.error("Unable to synchronize shop data.");
-            return;
-          }
+        if (
+          token &&
+          (!balanceLoaded || !wardrobeLoaded || !accessoriesLoaded)
+        ) {
+          console.error("Unable to synchronize shop data.");
+          return;
+        }
 
-          renderClothingCatalog();
-        },
-      );
+        renderClothingCatalog();
+      });
       const exitButton = document.getElementById("exitShop");
 
       if (exitButton) {
@@ -317,7 +506,26 @@ availableFaces.forEach((face) => {
   img.src = `/assets/characters/faces/${face}.png`;
   faceImages[face] = img;
 });
+// Custom accessory artwork
+const accessoryImages = {};
 
+const availableAccessories = [
+  "accessory1",
+  "accessory2",
+  "accessory3",
+  "accessory4",
+  "accessory5",
+  "accessory6",
+  "accessory7",
+  "accessory8",
+];
+
+// Load all available accessories
+availableAccessories.forEach((accessory) => {
+  const img = new Image();
+  img.src = `/assets/characters/accessories/${accessory}.png`;
+  accessoryImages[accessory] = img;
+});
 // Canvas used for fur recoloring
 const furCanvas = document.createElement("canvas");
 const furCtx = furCanvas.getContext("2d");
@@ -552,7 +760,11 @@ if (savedAccountToken) {
       if (!result.authenticated) {
         throw new Error("Session expired");
       }
-      await Promise.all([syncCheeseBalance(), syncOwnedClothes()]);
+      await Promise.all([
+        syncCheeseBalance(),
+        syncOwnedClothes(),
+        syncOwnedAccessories(),
+      ]);
       // Restore the verified account
       $("name").value = result.username;
       // Restore the account's saved fur color
@@ -568,6 +780,7 @@ if (savedAccountToken) {
       sessionStorage.removeItem("cheeseAccountToken");
       coins = 0;
       ownedClothes = [];
+      ownedAccessories = [];
 
       $("loginAccount").hidden = false;
       $("registerAccount").hidden = false;
@@ -611,6 +824,7 @@ $("logoutAccount").onclick = async () => {
   sessionStorage.removeItem("cheeseAccountToken");
   coins = 0;
   ownedClothes = [];
+  ownedAccessories = [];
 
   // Restore Guest options
   $("loginAccount").hidden = false;
@@ -843,8 +1057,13 @@ async function completeAccountLogin(result, wasPlayingAsGuest) {
 
   coins = 0;
   ownedClothes = [];
+  ownedAccessories = [];
 
-  await Promise.all([syncCheeseBalance(), syncOwnedClothes()]);
+  await Promise.all([
+    syncCheeseBalance(),
+    syncOwnedClothes(),
+    syncOwnedAccessories(),
+  ]);
 
   $("loginAccount").hidden = true;
   $("registerAccount").hidden = true;
@@ -1163,6 +1382,12 @@ $("enter").onclick = async () => {
       if (!me && p) me = { ...p };
       if (me && p) {
         me.jumpStartTime = p.jumpStartTime || 0;
+
+        // Synchronize the player's appearance
+        me.color = p.color;
+        me.shirt = p.shirt;
+        me.face = p.face;
+        me.hat = p.hat;
       }
       if (!p) {
         stream.close();
@@ -1406,8 +1631,12 @@ canvas.onclick = (e) => {
           if (window.caneSellItem) {
             const item = window.caneSellItem;
 
-            // Prevent selling an outfit twice
-            if (!ownedClothes.includes(item.id)) return;
+            // Prevent selling an item that is not owned
+            if (item.id.startsWith("accessory")) {
+              if (!ownedAccessories.includes(item.id)) return;
+            } else {
+              if (!ownedClothes.includes(item.id)) return;
+            }
 
             // Sell the outfit through the server
             const token = sessionStorage.getItem("cheeseAccountToken");
@@ -1421,10 +1650,19 @@ canvas.onclick = (e) => {
             buyButton.disabled = true;
 
             try {
-              const result = await api("/account/sell-outfit", {
-                token,
-                outfitId: item.id,
-              });
+              const isAccessorySale = item.id.startsWith("accessory");
+
+              const result = await api(
+                isAccessorySale
+                  ? "/account/sell-accessory"
+                  : "/account/sell-outfit",
+                {
+                  token,
+                  ...(isAccessorySale
+                    ? { accessoryId: item.id }
+                    : { outfitId: item.id }),
+                },
+              );
 
               if (!result.success) {
                 throw new Error(result.error || "Sale failed.");
@@ -1432,16 +1670,34 @@ canvas.onclick = (e) => {
 
               coins = Number(result.cheese_balance);
 
-              ownedClothes = ownedClothes.filter(
-                (id) => id !== result.outfitId,
-              );
+              // Remove the sold item from the correct inventory
+              if (isAccessorySale) {
+                ownedAccessories = ownedAccessories.filter(
+                  (id) => id !== result.accessoryId,
+                );
+              } else {
+                ownedClothes = ownedClothes.filter(
+                  (id) => id !== result.outfitId,
+                );
+              }
             } catch (error) {
               dialogue.firstChild.textContent = `🐭 Cane: ${error.message}`;
               return;
             } finally {
               buyButton.disabled = false;
             }
+            // Unequip the accessory if currently wearing it
+            if (saved.hat === item.id) {
+              saved.hat = "none";
 
+              if (me) {
+                me.hat = "none";
+              }
+
+              persist();
+            }
+
+            window.tryOnAccessory = null;
             // Unequip the outfit if currently wearing it
             if (saved.shirt === item.id) {
               saved.shirt = "none";
@@ -1487,10 +1743,18 @@ canvas.onclick = (e) => {
           buyButton.disabled = true;
 
           try {
-            const result = await api("/account/buy-outfit", {
-              token,
-              outfitId: item.id,
-            });
+            // Purchase clothing or accessories through the correct endpoint
+            const isAccessory = item.id.startsWith("accessory");
+
+            const result = await api(
+              isAccessory ? "/account/buy-accessory" : "/account/buy-outfit",
+              {
+                token,
+                ...(isAccessory
+                  ? { accessoryId: item.id }
+                  : { outfitId: item.id }),
+              },
+            );
 
             if (!result.success) {
               throw new Error(result.error || "Purchase failed.");
@@ -1498,8 +1762,15 @@ canvas.onclick = (e) => {
 
             coins = Number(result.cheese_balance);
 
-            if (!ownedClothes.includes(result.outfitId)) {
-              ownedClothes.push(result.outfitId);
+            // Update the correct inventory after purchasing
+            if (isAccessory) {
+              if (!ownedAccessories.includes(result.accessoryId)) {
+                ownedAccessories.push(result.accessoryId);
+              }
+            } else {
+              if (!ownedClothes.includes(result.outfitId)) {
+                ownedClothes.push(result.outfitId);
+              }
             }
           } catch (error) {
             dialogue.firstChild.textContent = `🐭 Cane: ${error.message}`;
@@ -1508,11 +1779,15 @@ canvas.onclick = (e) => {
             buyButton.disabled = false;
           }
 
-          // Return to the previously equipped outfit
-          if (me) me.shirt = saved.shirt || "none";
+          // Restore the previously equipped appearance
+          if (me) {
+            me.shirt = saved.shirt || "none";
+            me.hat = saved.hat || "none";
+          }
 
-          // Clear the temporary preview
+          // Clear the temporary previews
           window.tryOnOutfit = null;
+          window.tryOnAccessory = null;
           window.tryOnItem = null;
           window.canePurchaseMessage = null;
 
@@ -1536,6 +1811,7 @@ canvas.onclick = (e) => {
 
           // Remove the temporary outfit preview
           window.tryOnOutfit = null;
+          window.tryOnAccessory = null;
           window.tryOnItem = null;
           window.canePurchaseMessage = null;
 
@@ -1803,6 +2079,7 @@ async function go(a) {
     window.canePurchaseMessage = null;
     window.caneSellItem = null;
     window.tryOnItem = null;
+    window.tryOnAccessory = null;
     window.tryOnOutfit = null;
 
     // Reset Cane's conversation
@@ -1920,11 +2197,14 @@ function preview() {
   }
 
   // Draw selected accessory
-  c.font = "27px system-ui";
-  c.textAlign = "center";
+  const accessoryImage = accessoryImages[$("hat").value];
 
-  if ($("hat").value !== "none") {
-    c.fillText($("hat").value, 100, 34);
+  if (
+    accessoryImage &&
+    accessoryImage.complete &&
+    accessoryImage.naturalWidth > 0
+  ) {
+    c.drawImage(accessoryImage, x, y, width, height);
   }
 }
 
@@ -1962,10 +2242,10 @@ function previewPublicPlayer(player) {
   }
 
   // Draw player's accessory
-  if (player.hat && player.hat !== "none") {
-    c.font = "27px system-ui";
-    c.textAlign = "center";
-    c.fillText(player.hat, 100, 45);
+  const accessory = accessoryImages[player.hat];
+
+  if (accessory && accessory.complete && accessory.naturalWidth > 0) {
+    c.drawImage(accessory, x, y, width, height);
   }
 }
 
@@ -2152,15 +2432,30 @@ function renderProfileOutfits() {
     ];
   }
 
-  // ACCESSORIES — use existing accessory options
+  // ACCESSORIES — display free and owned accessories
   else if (wardrobeCategory === "accessories") {
     selector = $("hat");
 
-    items = Array.from(selector.options).map((option) => ({
-      id: option.value,
-      name: option.value === "none" ? "None" : option.textContent,
-      emoji: option.value === "none" ? "✕" : option.textContent,
-    }));
+    const freeAccessories = [
+      "none",
+      "accessory1",
+      "accessory2",
+      "accessory3",
+      "accessory4",
+    ];
+
+    items = Array.from(selector.options)
+      .filter(
+        (option) =>
+          freeAccessories.includes(option.value) ||
+          ownedAccessories.includes(option.value),
+      )
+      .map((option) => ({
+        id: option.value,
+        name: option.textContent,
+        image:
+          option.value === "none" ? null : accessoryImages[option.value]?.src,
+      }));
   }
 
   // Show only four items per page
@@ -2344,6 +2639,10 @@ $("saveStyle").onclick = async () => {
 
   try {
     await api("/style", data);
+    // Update the active player's appearance
+    if (me) {
+      Object.assign(me, data);
+    }
     Object.assign(saved, data);
     persist();
     $("closet").close();
@@ -2411,6 +2710,7 @@ function avatar(p) {
       window.canePurchaseMessage = null;
       window.caneSellItem = null;
       window.tryOnItem = null;
+      window.tryOnAccessory = null;
       window.tryOnOutfit = null;
 
       // Reset Cane's regular conversation
@@ -2550,12 +2850,24 @@ function avatar(p) {
       ctx.drawImage(faceImage, -width / 2, -height + 20, width, height);
     }
 
-    ctx.restore();
-  }
+    // Draw equipped or temporarily previewed accessory
+    const accessoryImage =
+      accessoryImages[
+        currentShop === "clothing" &&
+        p.id === session?.id &&
+        window.tryOnAccessory
+          ? window.tryOnAccessory
+          : p.hat || "none"
+      ];
+    if (
+      accessoryImage &&
+      accessoryImage.complete &&
+      accessoryImage.naturalWidth > 0
+    ) {
+      ctx.drawImage(accessoryImage, -width / 2, -height + 20, width, height);
+    }
 
-  // Draw accessory
-  if (p.hat && p.hat !== "none") {
-    label(p.hat, p.x, p.y - 35, "#fff", 25);
+    ctx.restore();
   }
 
   // Hide player name tag inside Cane's Threads
@@ -2833,7 +3145,36 @@ async function syncOwnedClothes() {
   return false;
 }
 let ownedClothes = [];
+// Store purchased accessories
+let ownedAccessories = [];
 
+// Retrieve the registered player's accessories
+async function syncOwnedAccessories() {
+  const token = sessionStorage.getItem("cheeseAccountToken");
+
+  ownedAccessories = [];
+
+  if (!token) return false;
+
+  try {
+    const result = await api("/account/owned-accessories", {
+      token,
+    });
+
+    if (
+      result.success &&
+      Array.isArray(result.ownedAccessories) &&
+      sessionStorage.getItem("cheeseAccountToken") === token
+    ) {
+      ownedAccessories = result.ownedAccessories;
+      return true;
+    }
+  } catch (error) {
+    console.error("Accessory synchronization failed:", error);
+  }
+
+  return false;
+}
 let currentShop = null;
 
 /* Shopping District camera */
@@ -3181,4 +3522,14 @@ $("settingsLogout").onclick = async () => {
     $("join").style.display = "";
     $("loginAccount").click();
   }
+};
+// Navigate between shop catalog pages
+$("clothingPrev").onclick = () => {
+  clothingPage--;
+  renderClothingCatalog();
+};
+
+$("clothingNext").onclick = () => {
+  clothingPage++;
+  renderClothingCatalog();
 };

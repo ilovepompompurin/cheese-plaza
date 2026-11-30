@@ -136,6 +136,16 @@ NOT NULL DEFAULT '#ffffff'
     PRIMARY KEY (account_id, outfit_id)
   )
 `);
+  // Store purchased accessories for registered players
+  await db.query(`
+  CREATE TABLE IF NOT EXISTS player_owned_accessories (
+    account_id UUID NOT NULL
+      REFERENCES player_accounts(id) ON DELETE CASCADE,
+    accessory_id TEXT NOT NULL,
+    purchased_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (account_id, accessory_id)
+  )
+`);
   // Add email support to existing player accounts
   await db.query(`
     ALTER TABLE player_accounts
@@ -338,6 +348,13 @@ const SERVER_CLOTHING_PRICES = Object.freeze({
   outfit8: 225,
   outfit9: 250,
 });
+// Server-authorized accessory prices
+const SERVER_ACCESSORY_PRICES = Object.freeze({
+  accessory5: 50,
+  accessory6: 75,
+  accessory7: 100,
+  accessory8: 125,
+});
 // Calculate refunds using trusted server prices
 function getClothingRefund(outfitId) {
   if (!Object.hasOwn(SERVER_CLOTHING_PRICES, outfitId)) {
@@ -458,7 +475,21 @@ const items = [
 ];
 function style(b) {
   return {
-    hat: valid(b.hat, ["none", "🎩", "👑", "🎀", "🧢", "🌸"], "none"),
+    hat: valid(
+      b.hat,
+      [
+        "none",
+        "accessory1",
+        "accessory2",
+        "accessory3",
+        "accessory4",
+        "accessory5",
+        "accessory6",
+        "accessory7",
+        "accessory8",
+      ],
+      "none",
+    ),
 
     shirt: valid(
       b.shirt,
@@ -1381,6 +1412,76 @@ If you didn't request this email, you can safely ignore it.
         client.release();
       }
     }
+    // Purchase an accessory using server-controlled currency
+    if (u.pathname === "/account/buy-accessory" && req.method === "POST") {
+      const accountSession = getPlayerSession(b.token);
+
+      if (!accountSession || accountSession.accountId == null) {
+        return send(res, { error: "Not authorized." }, 401);
+      }
+
+      if (!db) {
+        return send(res, { error: "Database unavailable." }, 503);
+      }
+
+      const accessoryId = b.accessoryId;
+
+      if (
+        typeof accessoryId !== "string" ||
+        !Object.hasOwn(SERVER_ACCESSORY_PRICES, accessoryId)
+      ) {
+        return send(res, { error: "Invalid accessory." }, 400);
+      }
+
+      const price = SERVER_ACCESSORY_PRICES[accessoryId];
+      const accountId = accountSession.accountId;
+      const client = await db.connect();
+
+      try {
+        await client.query("BEGIN");
+
+        const balance = await client.query(
+          `UPDATE player_accounts
+       SET cheese_balance = cheese_balance - $1
+       WHERE id = $2 AND cheese_balance >= $1
+       RETURNING cheese_balance`,
+          [price, accountId],
+        );
+
+        if (balance.rows.length === 0) {
+          await client.query("ROLLBACK");
+          return send(res, { error: "Not enough Cheese." }, 400);
+        }
+
+        const ownership = await client.query(
+          `INSERT INTO player_owned_accessories
+       (account_id, accessory_id)
+       VALUES ($1, $2)
+       ON CONFLICT DO NOTHING
+       RETURNING accessory_id`,
+          [accountId, accessoryId],
+        );
+
+        if (ownership.rows.length === 0) {
+          await client.query("ROLLBACK");
+          return send(res, { error: "Accessory already owned." }, 409);
+        }
+
+        await client.query("COMMIT");
+
+        return send(res, {
+          success: true,
+          accessoryId,
+          cheese_balance: balance.rows[0].cheese_balance,
+        });
+      } catch (error) {
+        await client.query("ROLLBACK");
+        console.error("Accessory purchase failed:", error);
+        return send(res, { error: "Purchase failed." }, 500);
+      } finally {
+        client.release();
+      }
+    }
     // Sell an outfit using server-controlled refunds
     if (u.pathname === "/account/sell-outfit" && req.method === "POST") {
       const accountSession = getPlayerSession(b.token);
@@ -1451,6 +1552,77 @@ If you didn't request this email, you can safely ignore it.
         client.release();
       }
     }
+    // Sell an accessory using server-controlled refunds
+    if (u.pathname === "/account/sell-accessory" && req.method === "POST") {
+      const accountSession = getPlayerSession(b.token);
+
+      if (!accountSession || accountSession.accountId == null) {
+        return send(res, { error: "Not authorized." }, 401);
+      }
+
+      if (!db) {
+        return send(res, { error: "Database unavailable." }, 503);
+      }
+
+      const accessoryId = b.accessoryId;
+
+      if (
+        typeof accessoryId !== "string" ||
+        !Object.hasOwn(SERVER_ACCESSORY_PRICES, accessoryId)
+      ) {
+        return send(res, { error: "Invalid accessory." }, 400);
+      }
+
+      const refund = Math.floor(SERVER_ACCESSORY_PRICES[accessoryId] * 0.5);
+
+      const accountId = accountSession.accountId;
+      const client = await db.connect();
+
+      try {
+        await client.query("BEGIN");
+
+        const balance = await client.query(
+          `UPDATE player_accounts
+       SET cheese_balance = cheese_balance + $1
+       WHERE id = $2
+       AND cheese_balance <= 2147483647 - $1
+       RETURNING cheese_balance`,
+          [refund, accountId],
+        );
+
+        if (balance.rows.length === 0) {
+          await client.query("ROLLBACK");
+          return send(res, { error: "Balance update failed." }, 400);
+        }
+
+        const ownership = await client.query(
+          `DELETE FROM player_owned_accessories
+       WHERE account_id = $1 AND accessory_id = $2
+       RETURNING accessory_id`,
+          [accountId, accessoryId],
+        );
+
+        if (ownership.rows.length === 0) {
+          await client.query("ROLLBACK");
+          return send(res, { error: "Accessory not owned." }, 400);
+        }
+
+        await client.query("COMMIT");
+
+        return send(res, {
+          success: true,
+          accessoryId,
+          refund,
+          cheese_balance: balance.rows[0].cheese_balance,
+        });
+      } catch (error) {
+        await client.query("ROLLBACK");
+        console.error("Accessory sale failed:", error);
+        return send(res, { error: "Sale failed." }, 500);
+      } finally {
+        client.release();
+      }
+    }
     // Retrieve outfits owned by the authenticated player
     if (u.pathname === "/account/owned-clothes" && req.method === "POST") {
       const accountSession = getPlayerSession(b.token);
@@ -1479,6 +1651,36 @@ If you didn't request this email, you can safely ignore it.
       } catch (error) {
         console.error("Outfit retrieval failed:", error);
         return send(res, { error: "Unable to load outfits." }, 500);
+      }
+    }
+    // Retrieve accessories owned by the authenticated player
+    if (u.pathname === "/account/owned-accessories" && req.method === "POST") {
+      const accountSession = getPlayerSession(b.token);
+
+      if (!accountSession || accountSession.accountId == null) {
+        return send(res, { error: "Not authorized." }, 401);
+      }
+
+      if (!db) {
+        return send(res, { error: "Database unavailable." }, 503);
+      }
+
+      try {
+        const result = await db.query(
+          `SELECT accessory_id
+       FROM player_owned_accessories
+       WHERE account_id = $1
+       ORDER BY purchased_at`,
+          [accountSession.accountId],
+        );
+
+        return send(res, {
+          success: true,
+          ownedAccessories: result.rows.map((row) => row.accessory_id),
+        });
+      } catch (error) {
+        console.error("Accessory retrieval failed:", error);
+        return send(res, { error: "Unable to load accessories." }, 500);
       }
     }
     /* Reset a Rat Society account password */
@@ -2043,6 +2245,42 @@ If you did not request this, you can ignore this email.`,
         return false;
       }
     }
+    // Verify that a player can equip the requested accessory
+    async function canEquipAccessory(accountId, accessoryId) {
+      const freeAccessories = [
+        "none",
+        "accessory1",
+        "accessory2",
+        "accessory3",
+        "accessory4",
+      ];
+
+      if (freeAccessories.includes(accessoryId)) return true;
+
+      const paidAccessories = [
+        "accessory5",
+        "accessory6",
+        "accessory7",
+        "accessory8",
+      ];
+
+      if (!paidAccessories.includes(accessoryId)) return false;
+
+      if (!accountId || !db) return false;
+
+      try {
+        const result = await db.query(
+          `SELECT 1 FROM player_owned_accessories
+       WHERE account_id = $1 AND accessory_id = $2`,
+          [accountId, accessoryId],
+        );
+
+        return result.rows.length > 0;
+      } catch (error) {
+        console.error("Accessory ownership check failed:", error);
+        return false;
+      }
+    }
     // Regular player login
     if (u.pathname === "/join") {
       console.log("Player joining with outfit:", b.shirt);
@@ -2069,7 +2307,10 @@ If you did not request this, you can ignore this email.`,
       if (!(await canEquipOutfit(accountId, joiningStyle.shirt))) {
         joiningStyle.shirt = "none";
       }
-
+      // Validate the player's equipped accessory before joining
+      if (!(await canEquipAccessory(accountId, joiningStyle.hat))) {
+        joiningStyle.hat = "none";
+      }
       const id = crypto.randomUUID();
       // Temporary account identifier (not yet authenticated)
 
@@ -2154,7 +2395,16 @@ If you did not request this, you can ignore this email.`,
           403,
         );
       }
-
+      // Validate accessory ownership
+      if (!(await canEquipAccessory(p.accountId, requestedStyle.hat))) {
+        return send(
+          res,
+          {
+            error: "You do not own this accessory.",
+          },
+          403,
+        );
+      }
       // Validate the selected fur color
       const selectedColor = color(b.color, p.color);
 
