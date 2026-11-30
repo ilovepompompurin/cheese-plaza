@@ -9,572 +9,579 @@
   <body>
     <header>
       <div>
-<img
-  id="siteLogo"
-  src="/assets/rat-society-logo.png"
-  alt="Rat Society"
->
-
+        <img
+          id="siteLogo"
+          src="/assets/rat-society-logo.png"
+          alt="Rat Society"
+        />
       </div>
       <span id="status">Not connected</span>
     </header>
-<div id="gameScaleArea">
-  <main id="gameLayout">
-      <section class="panel">
-        <div class="bar">
-          <div>
-            <h2 id="areaTitle">Town square</h2>
-            <small id="roomLabel">Room —</small>
+    <div id="gameScaleArea">
+      <main id="gameLayout">
+        <section class="panel">
+          <div class="bar">
+            <div>
+              <h2 id="areaTitle">Town square</h2>
+              <small id="roomLabel">Room —</small>
+            </div>
+
+            <div id="roomInviteButtons">
+              <button id="roomButton" type="button">Room</button>
+              <button id="invite" type="button">Copy invite link</button>
+            </div>
+
+            <!-- Cheese Plaza Settings window -->
+            <div id="settingsPanel" hidden>
+              <h3>⚙️ Settings</h3>
+
+              <div class="settingsAccountSection">
+                <h4 id="settingsAccountTitle">Account</h4>
+                <p id="settingsAccountDescription">
+                  Manage your Cheese Plaza account.
+                </p>
+
+                <button id="settingsLogout" type="button">Log Out</button>
+              </div>
+
+              <button id="settingsCancel" type="button">Cancel</button>
+            </div>
+
+            <!-- Session settings popup -->
+            <div id="roomPanel" hidden>
+              <h3>Room</h3>
+
+              <label for="roomCodeInput">Room Code</label>
+              <input
+                id="roomCodeInput"
+                type="text"
+                maxlength="20"
+                placeholder="PLAZA"
+              />
+
+              <!-- Appears when the room code is edited -->
+              <button id="createRoomButton" type="button" hidden>
+                Create Session
+              </button>
+
+              <!-- Message displayed when the room already exists -->
+              <small id="roomCodeMessage" hidden>
+                This room already exists. Select Join under Active Rooms.
+              </small>
+
+              <!-- Active Cheese Plaza rooms -->
+              <div id="activeRoomsSection">
+                <div id="activeRoomsHeader">
+                  <h3>Active Rooms</h3>
+                  <button
+                    id="refreshRoomsButton"
+                    type="button"
+                    aria-label="Refresh active rooms"
+                    title="Refresh active rooms"
+                  >
+                    ↻
+                  </button>
+                </div>
+
+                <div id="activeRoomsList">
+                  <p>Loading active rooms...</p>
+                </div>
+              </div>
+
+              <div class="roomPanelButtons">
+                <button id="roomSave" type="button" hidden>
+                  Change Session
+                </button>
+                <button id="roomCancel" type="button">Cancel</button>
+              </div>
+            </div>
+          </div>
+          <div id="tools">
+            <button id="dress">Profile</button>
+            <button id="viewPlayers">View Players</button>
+            <button id="myHome">My home</button>
+            <button id="town">Town</button>
+            <button id="decorate" hidden>Decorate home</button>
+          </div>
+          <div id="editor" hidden>
+            <p>
+              Choose furniture, then click the floor to place it. Use Remove to
+              delete the nearest item.
+            </p>
+            <div id="furniture" class="emotes"></div>
+            <label>Wall <input type="color" id="wall" /></label>
+            <label>Floor <input type="color" id="floor" /></label>
+            <button id="finish">Finish decorating</button>
           </div>
 
+          <div id="gameCanvasWrapper">
+            <dialog id="publicProfile" class="public-profile">
+              <div class="public-profile-layout">
+                <!-- Character card -->
+                <div class="public-profile-avatar">
+                  <h3 id="publicProfileName">Player Profile</h3>
+                  <canvas
+                    id="publicProfilePreview"
+                    width="200"
+                    height="200"
+                  ></canvas>
+                </div>
 
-<div id="roomInviteButtons">
+                <!-- Biography -->
+                <div class="public-profile-bio">
+                  <h3>About Me</h3>
+                  <p id="publicProfileBio">
+                    This player hasn't written a biography yet.
+                  </p>
+                </div>
+                <!-- Admin Currency Manager (soower only) -->
+                <div id="adminCurrencyManager" hidden>
+                  <h3>🧀 Admin Currency Manager</h3>
+                  <p id="adminTargetBalance">
+                    Current balance: <strong>Loading...</strong>
+                  </p>
+                  <label for="adminCheeseAmount">Cheese amount</label>
+                  <input
+                    id="adminCheeseAmount"
+                    type="number"
+                    min="1"
+                    step="1"
+                    placeholder="Enter amount"
+                  />
 
-<button id="roomButton" type="button">Room</button>
-  <button id="invite" type="button">Copy invite link</button>
-</div>
+                  <div class="profile-actions">
+                    <button id="adminGiveCheese" type="button">
+                      + Give Cheese
+                    </button>
+                    <button id="adminTakeCheese" type="button">
+                      − Take Cheese
+                    </button>
+                  </div>
 
+                  <p id="adminCurrencyMessage" role="status"></p>
+                </div>
+              </div>
 
-<!-- Cheese Plaza Settings window -->
-<div id="settingsPanel" hidden>
-  <h3>⚙️ Settings</h3>
+              <button id="closePublicProfile" type="button">
+                Close Profile
+              </button>
+              <button id="toggleAdminTools" type="button" hidden>
+                🧀 Admin Tools
+              </button>
+            </dialog>
+            <dialog id="closet">
+              <button id="cancelStyle" type="button" class="profile-close">
+                ×
+              </button>
+              <h2>🐭 My Profile</h2>
 
+              <!-- Character preview and biography -->
 
-<div class="settingsAccountSection">
-  <h4 id="settingsAccountTitle">Account</h4>
-  <p id="settingsAccountDescription">
-    Manage your Cheese Plaza account.
-  </p>
+              <!-- Main Profile layout -->
+              <div class="profile-main">
+                <!-- LEFT: Player preview and biography -->
+                <div class="profile-left">
+                  <div class="profile-avatar">
+                    <h3 id="profilePlayerName">My Mouse</h3>
+                    <canvas id="preview" width="200" height="200"></canvas>
+                  </div>
 
+                  <div class="profile-biography">
+                    <div class="bio-header">
+                      <h3>About Me</h3>
+                    </div>
 
-    <button id="settingsLogout" type="button">
-      Log Out
-    </button>
-  </div>
+                    <!-- Biography displayed normally -->
+                    <p id="profileBioDisplay"></p>
 
-  <button id="settingsCancel" type="button">
-    Cancel
-  </button>
-</div>
+                    <!-- Hidden biography editor -->
+                    <textarea
+                      id="profileBio"
+                      maxlength="200"
+                      rows="5"
+                      placeholder="Write something about yourself..."
+                      hidden
+                    ></textarea>
+                  </div>
+                </div>
 
-<!-- Session settings popup -->
-<div id="roomPanel" hidden>
-<h3>Room</h3>
+                <!-- RIGHT: Wardrobe inventory -->
+                <div class="profile-outfits">
+                  <label>
+                    Fur
+                    <input id="fur" type="color" />
+                  </label>
+                  <h3>My Wardrobe</h3>
 
-  <label for="roomCodeInput">Room Code</label>
-  <input
-    id="roomCodeInput"
-    type="text"
-    maxlength="20"
-    placeholder="PLAZA"
-  />
+                  <select id="shirt" hidden>
+                    <option value="none">No outfit</option>
+                    <option value="outfit1">Outfit 1</option>
+                    <option value="outfit2">Outfit 2</option>
+                    <option value="outfit3">Outfit 3</option>
+                    <option value="outfit4">Outfit 4</option>
+                    <option value="outfit5">Outfit 5</option>
+                    <option value="outfit6">Outfit 6</option>
+                    <option value="outfit7">Outfit 7</option>
+                    <option value="outfit8">Outfit 8</option>
+                    <option value="outfit9">Outfit 9</option>
+                  </select>
 
-<!-- Appears when the room code is edited -->
-<button id="createRoomButton" type="button" hidden>
-  Create Session
-</button>
+                  <div id="wardrobeTabs">
+                    <button
+                      type="button"
+                      class="wardrobe-tab active"
+                      data-category="outfits"
+                    >
+                      Outfits
+                    </button>
+                    <button
+                      type="button"
+                      class="wardrobe-tab"
+                      data-category="faces"
+                    >
+                      Faces
+                    </button>
+                    <button
+                      type="button"
+                      class="wardrobe-tab"
+                      data-category="accessories"
+                    >
+                      Accs
+                    </button>
+                  </div>
 
-<!-- Message displayed when the room already exists -->
-<small id="roomCodeMessage" hidden>
-  This room already exists. Select Join under Active Rooms.
-</small>
+                  <div id="profileOutfitGrid"></div>
 
+                  <div id="wardrobePagination">
+                    <button type="button" id="wardrobePrev">◀</button>
+                    <span id="wardrobePage">1 / 1</span>
+                    <button type="button" id="wardrobeNext">▶</button>
+                  </div>
+                </div>
+              </div>
 
+              <!-- Customization controls below preview and biography -->
+              <div class="profile-customization">
+                <!-- Profile clothing inventory -->
 
-<!-- Active Cheese Plaza rooms -->
-<div id="activeRoomsSection">
-  <div id="activeRoomsHeader">
-    <h3>Active Rooms</h3>
-    <button
-      id="refreshRoomsButton"
-      type="button"
-      aria-label="Refresh active rooms"
-      title="Refresh active rooms"
-    >
-      ↻
-    </button>
-  </div>
+                <label>
+                  Face
+                  <select id="face">
+                    <option value="face1">Face 1</option>
+                    <option value="face2">Face 2</option>
+                    <option value="face3">Face 3</option>
+                    <option value="face4">Face 4</option>
+                  </select>
+                </label>
 
-  <div id="activeRoomsList">
-    <p>Loading active rooms...</p>
-  </div>
-</div>
+                <label>
+                  Accessory
+                  <select id="hat">
+                    <option value="none">None</option>
+                    <option>🎩</option>
+                    <option>👑</option>
+                    <option>🎀</option>
+                    <option>🧢</option>
+                    <option>🌸</option>
+                  </select>
+                </label>
+              </div>
 
+              <!-- Profile actions -->
 
-  <div class="roomPanelButtons">
-<button id="roomSave" type="button" hidden>Change Session</button>
-    <button id="roomCancel" type="button">Cancel</button>
-  </div>
-</div>
+              <div class="profile-actions">
+                <button id="saveStyle" type="button">Save Look</button>
+                <button id="editBio" type="button">Edit Bio</button>
+              </div>
+            </dialog>
+            <!-- View Players panel -->
+            <div id="playerListPanel" hidden>
+              <div class="playerListHeader">
+                <h3>Players in Room</h3>
+                <button id="closePlayerList" type="button">×</button>
+              </div>
 
-        </div>
-        <div id="tools">
-          <button id="dress">Profile</button><button id="myHome">My home</button
-          ><button id="town">Town</button
-          ><button id="decorate" hidden>Decorate home</button>
-        </div>
-        <div id="editor" hidden>
-          <p>
-            Choose furniture, then click the floor to place it. Use Remove to
-            delete the nearest item.
+              <div id="roomPlayerList"></div>
+            </div>
+
+            <button
+              id="settingsButton"
+              type="button"
+              title="Settings"
+              aria-label="Open Settings"
+            >
+              ⚙️
+            </button>
+
+            <canvas id="world" width="1000" height="600"></canvas>
+            <div id="join">
+              <div class="panel">
+                <div id="welcomeContent">
+                  <h1>Welcome to Rat Society!</h1>
+                  <p><small>Pick your look and join your friends.</small></p>
+
+                  <label>
+                    Nickname
+                    <input id="name" maxlength="20" value="Guest" />
+                  </label>
+
+                  <!-- Keep the selected room available to JavaScript -->
+                  <input id="room" type="hidden" value="PLAZA" />
+
+                  <label style="display: none !important">
+                    Avatar color
+                    <input id="color" type="color" value="#ffffff" />
+                  </label>
+
+                  <button id="enter" type="button">Enter plaza as Guest</button>
+
+                  <div id="accountOptions">
+                    <button id="loginAccount" type="button">Login</button>
+                    <button id="registerAccount" type="button">Register</button>
+
+                    <button id="logoutAccount" type="button" hidden>
+                      Logout
+                    </button>
+                  </div>
+                </div>
+                <!-- End welcomeContent -->
+                <!-- Cheese Plaza account login and registration form -->
+
+                <!-- Rat Society: Set a new password -->
+                <div id="newPasswordForm" hidden>
+                  <h3>Create New Password</h3>
+
+                  <p>Enter a new password for your Rat Society account.</p>
+                  <p style="font-size: 12px">
+                    Password requirements:
+                    <br />• At least 8 characters <br />• At least 1 uppercase
+                    letter <br />• At least 1 special character
+                  </p>
+
+                  <label for="newPassword">New Password</label>
+                  <div class="passwordField">
+                    <input
+                      id="newPassword"
+                      type="password"
+                      autocomplete="new-password"
+                      minlength="8"
+                      maxlength="128"
+                    />
+                    <button
+                      id="toggleNewPassword"
+                      type="button"
+                      aria-label="Show new password"
+                      title="Show password"
+                    >
+                      👁
+                    </button>
+                  </div>
+
+                  <label for="confirmNewPassword">Confirm New Password</label>
+                  <div class="passwordField">
+                    <input
+                      id="confirmNewPassword"
+                      type="password"
+                      autocomplete="new-password"
+                      minlength="8"
+                      maxlength="128"
+                    />
+                    <button
+                      id="toggleConfirmPassword"
+                      type="button"
+                      aria-label="Show confirmation password"
+                      title="Show password"
+                    >
+                      👁
+                    </button>
+                  </div>
+
+                  <p id="newPasswordMessage" role="status" hidden></p>
+
+                  <button id="saveNewPassword" type="button">
+                    Reset Password
+                  </button>
+                </div>
+
+                <!-- Cheese Plaza password recovery form -->
+                <div id="passwordRecoveryForm" hidden>
+                  <h3>Reset Password</h3>
+
+                  <p>
+                    Enter your registered email address to receive a password
+                    reset link.
+                  </p>
+
+                  <label for="recoveryEmail">Email Address</label>
+                  <input
+                    id="recoveryEmail"
+                    type="email"
+                    autocomplete="email"
+                    maxlength="254"
+                    placeholder="you@example.com"
+                  />
+
+                  <p id="recoveryMessage" role="status" hidden></p>
+
+                  <div class="recoveryButtons">
+                    <button id="sendResetLink" type="button">
+                      Send Reset Link
+                    </button>
+                    <button id="cancelRecovery" type="button">
+                      Back to Login
+                    </button>
+                  </div>
+                </div>
+
+                <div id="accountForm" hidden>
+                  <h3 id="accountFormTitle">Login</h3>
+                  <!-- Remembered account selector -->
+                  <div id="rememberedAccountsSection" hidden>
+                    <p class="rememberedAccountsTitle">Remembered Accounts</p>
+                    <div id="rememberedAccountsList"></div>
+                  </div>
+
+                  <label>
+                    Username
+                    <input
+                      id="accountUsername"
+                      type="text"
+                      autocomplete="username"
+                      maxlength="20"
+                    />
+                  </label>
+
+                  <!-- Email required only when registering -->
+                  <div id="accountEmailSection" hidden>
+                    <label for="accountEmail">Email</label>
+                    <input
+                      id="accountEmail"
+                      type="email"
+                      autocomplete="email"
+                      maxlength="254"
+                      placeholder="you@example.com"
+                    />
+                  </div>
+
+                  <label for="accountPassword">Password</label>
+
+                  <div class="passwordField">
+                    <input
+                      id="accountPassword"
+                      type="password"
+                      autocomplete="current-password"
+                      minlength="8"
+                      maxlength="128"
+                    />
+
+                    <button
+                      id="togglePassword"
+                      type="button"
+                      aria-label="Show password"
+                      title="Show password"
+                    >
+                      👁
+                    </button>
+                  </div>
+                  <!-- Login options row -->
+                  <div class="loginOptionsRow">
+                    <div id="rememberMeSection" hidden>
+                      <label class="rememberMeLabel">
+                        <input type="checkbox" id="rememberMe" />
+                        <span>Remember me</span>
+                      </label>
+                    </div>
+
+                    <button id="forgotPasswordButton" type="button" hidden>
+                      Forgot Password?
+                    </button>
+                  </div>
+
+                  <!-- Email verification recovery option -->
+                  <button id="resendVerificationButton" type="button" hidden>
+                    Resend Verification Email
+                  </button>
+                  <!-- Login and registration error messages -->
+                  <p id="accountError" role="alert" hidden></p>
+
+                  <div class="accountFormButtons">
+                    <button id="accountSubmit" type="button">Login</button>
+                    <button id="accountCancel" type="button">Cancel</button>
+                  </div>
+                </div>
+
+                <small id="error"></small>
+              </div>
+            </div>
+
+            <div id="gameChatPanel" hidden>
+              <aside class="panel">
+                <h2>Room chat</h2>
+                <div id="chat" aria-live="polite"></div>
+
+                <form id="chatForm">
+                  <input
+                    id="message"
+                    maxlength="200"
+                    placeholder="Say something..."
+                    autocomplete="off"
+                  />
+                  <button>Send</button>
+                </form>
+
+                <h2 style="margin-top: 25px; font-size: 17px">
+                  Online friends <span id="count">0</span>
+                </h2>
+                <div id="players"></div>
+              </aside>
+            </div>
+
+            <button id="exitShop" type="button" hidden>🚪 Exit Shop</button>
+
+            <!-- Shopping District zoom controls -->
+
+            <div id="zoomControls">
+              <button id="zoomIn" type="button" title="Zoom In">+</button>
+              <button id="zoomReset" type="button" title="Reset Zoom">⟲</button>
+              <button id="zoomOut" type="button" title="Zoom Out">−</button>
+            </div>
+
+            <div class="shop-catalog" id="dressingRoomCatalog">
+              <h2>Clothing Catalog</h2>
+              <p>Your Cheese: <strong id="shopCoins">200</strong> 🧀</p>
+
+              <div id="clothingItems"></div>
+
+              <button id="closeClothingShop" type="button">Leave Shop</button>
+            </div>
+          </div>
+
+          <div id="emoteChatRow">
+            <button
+              id="toggleChat"
+              type="button"
+              title="Room Chat"
+              aria-label="Toggle Room Chat"
+            >
+              💬
+            </button>
+            <div class="emotes" id="emotes"></div>
+          </div>
+
+          <p style="margin-top: 12px">
+            <small
+              >WASD / arrow keys to move · Click or tap the map to walk · Use
+              emojis to react</small
+            >
           </p>
-          <div id="furniture" class="emotes"></div>
-          <label>Wall <input type="color" id="wall" /></label>
-          <label>Floor <input type="color" id="floor" /></label>
-          <button id="finish">Finish decorating</button>
-        </div>
-
-        <div id="gameCanvasWrapper">
-
-<button
-  id="settingsButton"
-  type="button"
-  title="Settings"
-  aria-label="Open Settings"
->⚙️</button>
-
-          <canvas id="world" width="1000" height="600"></canvas>
-              <div id="join">
-      <div class="panel">
-
-<div id="welcomeContent">
-
-        <h1>Welcome to Rat Society!</h1>
-        <p><small>Pick your look and join your friends.</small></p>
-       
-<label>
-  Nickname
-  <input id="name" maxlength="20" value="Guest" />
-</label>
-
-
-<!-- Keep the selected room available to JavaScript -->
-<input id="room" type="hidden" value="PLAZA" />
-
-
-<label>
-  Avatar color
-  <input id="color" type="color" value="#e9ab76" />
-</label>
-
-<button id="enter" type="button">Enter plaza as Guest</button>
-
-
-<div id="accountOptions">
-  <button id="loginAccount" type="button">Login</button>
-  <button id="registerAccount" type="button">Register</button>
-
-<button id="logoutAccount" type="button" hidden>
-  Logout
-</button>
-
-</div>
-</div> <!-- End welcomeContent -->
-<!-- Cheese Plaza account login and registration form -->
-
-<!-- Rat Society: Set a new password -->
-<div id="newPasswordForm" hidden>
-  <h3>Create New Password</h3>
-
-  <p>Enter a new password for your Rat Society account.</p>
-  <p style="font-size: 12px;">
-  Password requirements:
-  <br>• At least 8 characters
-  <br>• At least 1 uppercase letter
-  <br>• At least 1 special character
-</p>
-
-
-<label for="newPassword">New Password</label>
-<div class="passwordField">
-  <input
-    id="newPassword"
-    type="password"
-    autocomplete="new-password"
-    minlength="8"
-    maxlength="128"
-  />
-  <button
-    id="toggleNewPassword"
-    type="button"
-    aria-label="Show new password"
-    title="Show password"
-  >👁</button>
-</div>
-
-<label for="confirmNewPassword">Confirm New Password</label>
-<div class="passwordField">
-  <input
-    id="confirmNewPassword"
-    type="password"
-    autocomplete="new-password"
-    minlength="8"
-    maxlength="128"
-  />
-  <button
-    id="toggleConfirmPassword"
-    type="button"
-    aria-label="Show confirmation password"
-    title="Show password"
-  >👁</button>
-</div>
-
-
-
-
-  <p id="newPasswordMessage" role="status" hidden></p>
-
-  <button id="saveNewPassword" type="button">
-    Reset Password
-  </button>
-</div>
-
-<!-- Cheese Plaza password recovery form -->
-<div id="passwordRecoveryForm" hidden>
-  <h3>Reset Password</h3>
-
-  <p>
-    Enter your registered email address to receive
-    a password reset link.
-  </p>
-
-  <label for="recoveryEmail">Email Address</label>
-  <input
-    id="recoveryEmail"
-    type="email"
-    autocomplete="email"
-    maxlength="254"
-    placeholder="you@example.com"
-  />
-
-  <p id="recoveryMessage" role="status" hidden></p>
-
-  <div class="recoveryButtons">
-    <button id="sendResetLink" type="button">
-      Send Reset Link
-    </button>
-    <button id="cancelRecovery" type="button">
-      Back to Login
-    </button>
-  </div>
-</div>
-
-<div id="accountForm" hidden>
-  <h3 id="accountFormTitle">Login</h3>
-
-  <label>
-    Username
-    <input
-      id="accountUsername"
-      type="text"
-      autocomplete="username"
-      maxlength="20"
-    />
-  </label>
-
-
-<!-- Email required only when registering -->
-<div id="accountEmailSection" hidden>
-  <label for="accountEmail">Email</label>
-  <input
-    id="accountEmail"
-    type="email"
-    autocomplete="email"
-    maxlength="254"
-    placeholder="you@example.com"
-  />
-</div>
-
-<label for="accountPassword">Password</label>
-
-<div class="passwordField">
-  <input
-    id="accountPassword"
-    type="password"
-    autocomplete="current-password"
-    minlength="8"
-    maxlength="128"
-  />
-
-  <button
-    id="togglePassword"
-    type="button"
-    aria-label="Show password"
-    title="Show password"
-  >👁</button>
-</div>
-
-<!-- Password recovery option -->
-<button id="forgotPasswordButton" type="button" hidden>
-  Forgot Password?
-</button>
-<!-- Email verification recovery option -->
-<button id="resendVerificationButton" type="button" hidden>
-  Resend Verification Email
-</button>
-
-
-<!-- Login and registration error messages -->
-<p id="accountError" role="alert" hidden></p>
-
-
-
-
-  <div class="accountFormButtons">
-    <button id="accountSubmit" type="button">Login</button>
-    <button id="accountCancel" type="button">Cancel</button>
-  </div>
-</div>
-
-
-<small id="error"></small>
-
-      </div>
-    </div>
-          
-
-
-<div id="gameChatPanel" hidden>
-  <aside class="panel">
-    <h2>Room chat</h2>
-    <div id="chat" aria-live="polite"></div>
-
-    <form id="chatForm">
-      <input
-        id="message"
-        maxlength="200"
-        placeholder="Say something..."
-        autocomplete="off"
-      />
-      <button>Send</button>
-    </form>
-
-    <h2 style="margin-top: 25px; font-size: 17px">
-      Online friends <span id="count">0</span>
-    </h2>
-    <div id="players"></div>
-  </aside>
-</div>
-
-              <button id="exitShop" type="button" hidden>🚪 Exit Shop</button>
-
-          <!-- Shopping District zoom controls -->
-
-          <div id="zoomControls">
-            <button id="zoomIn" type="button" title="Zoom In">+</button>
-            <button id="zoomReset" type="button" title="Reset Zoom">⟲</button>
-            <button id="zoomOut" type="button" title="Zoom Out">−</button>
-          </div>
-
-          <div class="shop-catalog" id="dressingRoomCatalog">
-            <h2>Clothing Catalog</h2>
-            <p>Your Cheese: <strong id="shopCoins">200</strong> 🧀</p>
-
-            <div id="clothingItems"></div>
-
-            <button id="closeClothingShop" type="button">Leave Shop</button>
-          </div>
-        </div>
-
-
-
-<div id="emoteChatRow">
-  <button id="toggleChat" type="button" title="Room Chat" aria-label="Toggle Room Chat">💬</button>
-  <div class="emotes" id="emotes"></div>
-</div>
-
-
-        <p style="margin-top: 12px">
-          <small
-            >WASD / arrow keys to move · Click or tap the map to walk · Use
-            emojis to react</small
-          >
-        </p>
-      </section>
-     
+        </section>
       </main>
-</div>
+    </div>
     <footer>No scores, no timer. Just good company and cheese.</footer>
 
-
-    <dialog id="closet">
-      <button id="cancelStyle" type="button" class="profile-close">×</button>
-      <h2>🐭 My Profile</h2>
-
-      <!-- Character preview and biography -->
-
-<!-- Main Profile layout -->
-<div class="profile-main">
-
-  <!-- LEFT: Player preview and biography -->
-  <div class="profile-left">
-
-    <div class="profile-avatar">
-      <h3 id="profilePlayerName">My Mouse</h3>
-<canvas id="preview" width="200" height="200"></canvas>
-    </div>
-
-
-<div class="profile-biography">
-  <div class="bio-header">
-    <h3>About Me</h3>
-
-  </div>
-
-  <!-- Biography displayed normally -->
-  <p id="profileBioDisplay"></p>
-
-  <!-- Hidden biography editor -->
-  <textarea
-    id="profileBio"
-    maxlength="200"
-    rows="5"
-    placeholder="Write something about yourself..."
-    hidden
-  ></textarea>
-</div>
-
-
-  </div>
-
-  <!-- RIGHT: Wardrobe inventory -->
-  <div class="profile-outfits">
-            <label>
-          Fur
-          <input id="fur" type="color" />
-        </label>
-    <h3>My Wardrobe</h3>
-
-
-<select id="shirt" hidden>
-  <option value="none">No outfit</option>
-  <option value="outfit1">Outfit 1</option>
-  <option value="outfit2">Outfit 2</option>
-  <option value="outfit3">Outfit 3</option>
-  <option value="outfit4">Outfit 4</option>
-  <option value="outfit5">Outfit 5</option>
-  <option value="outfit6">Outfit 6</option>
-  <option value="outfit7">Outfit 7</option>
-  <option value="outfit8">Outfit 8</option>
-  <option value="outfit9">Outfit 9</option>
-</select>
-
-
-    <div id="wardrobeTabs">
-      <button type="button" class="wardrobe-tab active" data-category="outfits">Outfits</button>
-      <button type="button" class="wardrobe-tab" data-category="faces">Faces</button>
-      <button type="button" class="wardrobe-tab" data-category="accessories">Accessories</button>
-    </div>
-
-    <div id="profileOutfitGrid"></div>
-
-    <div id="wardrobePagination">
-      <button type="button" id="wardrobePrev">◀</button>
-      <span id="wardrobePage">1 / 1</span>
-      <button type="button" id="wardrobeNext">▶</button>
-    </div>
-  </div>
-
-</div>
-
-      </div>
-
-      <!-- Customization controls below preview and biography -->
-      <div class="profile-customization">
-
-
-        <!-- Profile clothing inventory -->
-
-
-
-        <label>
-          Face
-          <select id="face">
-            <option value="face1">Face 1</option>
-            <option value="face2">Face 2</option>
-            <option value="face3">Face 3</option>
-            <option value="face4">Face 4</option>
-          </select>
-        </label>
-
-        <label>
-          Accessory
-          <select id="hat">
-            <option value="none">None</option>
-            <option>🎩</option>
-            <option>👑</option>
-            <option>🎀</option>
-            <option>🧢</option>
-            <option>🌸</option>
-          </select>
-        </label>
-      </div>
-
-      <!-- Profile actions -->
-
-<div class="profile-actions">
-  <button id="saveStyle" type="button">Save Look</button>
-  <button id="editBio" type="button">Edit Bio</button>
-
-</div>
-
-    </dialog>
+    <!-- Public player profile -->
 
     <!-- Public player profile -->
-   
-<!-- Public player profile -->
-<dialog id="publicProfile" class="public-profile">
-
-  <div class="public-profile-layout">
-
-    <!-- Character card -->
-    <div class="public-profile-avatar">
-      <h3 id="publicProfileName">Player Profile</h3>
-      <canvas
-        id="publicProfilePreview"
-        width="200"
-        height="200"
-      ></canvas>
-    </div>
-
-    <!-- Biography -->
-    <div class="public-profile-bio">
-      <h3>About Me</h3>
-      <p id="publicProfileBio">
-        This player hasn't written a biography yet.
-      </p>
-    </div>
-    <!-- Admin Currency Manager (soower only) -->
-<div id="adminCurrencyManager" hidden>
-  <h3>🧀 Admin Currency Manager</h3>
-<p id="adminTargetBalance">
-  Current balance: <strong>Loading...</strong>
-</p>
-  <label for="adminCheeseAmount">Cheese amount</label>
-  <input
-    id="adminCheeseAmount"
-    type="number"
-    min="1"
-    step="1"
-    placeholder="Enter amount"
-  >
-
-  <div class="profile-actions">
-    <button id="adminGiveCheese" type="button">+ Give Cheese</button>
-    <button id="adminTakeCheese" type="button">− Take Cheese</button>
-  </div>
-
-  <p id="adminCurrencyMessage" role="status"></p>
-</div>
-
-  </div>
-
-  <button id="closePublicProfile" type="button">
-    Close Profile
-  </button>
-
-</dialog>
-
 
     <!-- Cane's Threads Clothing Shop -->
     <dialog id="clothingShop" class="clothing-shop">
@@ -594,8 +601,6 @@
 
     <!-- Return to Shopping District -->
 
-
     <script src="js/game.js"></script>
   </body>
 </html>
-

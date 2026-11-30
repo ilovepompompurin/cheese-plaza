@@ -1307,6 +1307,7 @@ background: #fff1df;
 #closet #preview {
   display: block;
   width: 100%;
+  max-width: 280px;
   height: auto;
   margin: 0 auto;
   background: transparent !important;
@@ -2613,4 +2614,661 @@ body.in-clothing-shop #clothingItems .clothing-item {
 
 body.in-clothing-shop #clothingItems .clothing-item button {
   pointer-events: auto;
+}
+/* Remember Me checkbox */
+#accountForm .rememberMeLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #f5dfbf;
+  cursor: pointer;
+}
+
+#accountForm #rememberMe {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: #e8ad62;
+  cursor: pointer;
+}
+
+#rememberMeSection {
+  margin: 12px 0;
+}
+/* Align Remember Me and Forgot Password */
+#accountForm .loginOptionsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+#accountForm #rememberMeSection {
+  margin: 0;
+}
+
+#accountForm .rememberMeLabel {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+#accountForm #rememberMe {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+
+#accountForm #forgotPasswordButton {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  white-space: nowrap;
+}
+/* Remembered account selector */
+#rememberedAccountsSection {
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #80603e;
+}
+
+.rememberedAccountsTitle {
+  font-size: 12px;
+  color: #e8ad62;
+  margin: 0 0 8px;
+}
+
+#rememberedAccountsList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+#accountForm .rememberedAccountButton {
+  width: 100%;
+  padding: 10px 12px;
+  background: #483526;
+  color: #f5dfbf;
+  border: 1px solid #80603e;
+  border-radius: 6px;
+  text-align: left;
+  cursor: pointer;
+}
+
+#accountForm .rememberedAccountButton:hover {
+  background: #52633d;
+}
+/* Remembered account row */
+.rememberedAccountRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#accountForm .rememberedAccountButton {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Forget remembered account button */
+#accountForm .removeRememberedAccount {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  margin: 0;
+  background: #483526;
+  color: #e8ad62;
+  border: 1px solid #80603e;
+  border-radius: 6px;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+#accountForm .removeRememberedAccount:hover {
+  background: #703b30;
+  color: #ffffff;
+}
+/* View Players panel */
+#playerListPanel {
+  position: absolute;
+  top: 60px;
+  right: 15px;
+  width: 250px;
+  max-width: 85%;
+  padding: 15px;
+  background: #fff0dc;
+  border: 3px solid #c58b50;
+  border-radius: 15px;
+  box-shadow: 0 4px 12px #0003;
+  z-index: 50;
+}
+
+#playerListPanel[hidden] {
+  display: none;
+}
+
+.playerListHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.playerListHeader h3 {
+  margin: 0;
+  color: #805027;
+}
+
+#roomPlayerList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.roomPlayerButton {
+  width: 100%;
+  padding: 10px;
+  background: #f5d4a8;
+  color: #805027;
+  border: 1px solid #c58b50;
+  border-radius: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.roomPlayerButton:hover {
+  background: #c5d9a5;
+}
+/* Rat Society - Integrated profile screens */
+#gameCanvasWrapper {
+  position: relative;
+}
+
+#gameCanvasWrapper #closet,
+#gameCanvasWrapper #publicProfile {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 24px;
+  box-sizing: border-box;
+
+  background: #fff8ee;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+
+  overflow-y: auto;
+  z-index: 100;
+}
+
+#gameCanvasWrapper #closet:not([open]),
+#gameCanvasWrapper #publicProfile:not([open]) {
+  display: none;
+}
+/* Rat Society - Compact in-game wardrobe */
+#closet #profileOutfitGrid {
+  grid-template-columns: repeat(2, minmax(0, 140px));
+  grid-template-rows: repeat(2, 140px);
+  justify-content: center;
+  gap: 10px;
+  min-height: 290px;
+}
+
+#closet #profileOutfitGrid .profile-outfit-item {
+  width: 100%;
+  height: 140px;
+  aspect-ratio: auto;
+  box-sizing: border-box;
+}
+/* Rat Society - Smaller in-game profile */
+#gameCanvasWrapper #closet {
+  position: absolute;
+  inset: auto;
+  top: 50%;
+  left: 50%;
+
+  width: 70%;
+  height: 85%;
+  max-width: 760px;
+  max-height: 85%;
+
+  transform: translate(-50%, -50%);
+  margin: 0;
+  padding: 20px;
+  box-sizing: border-box;
+
+  border: 3px solid #d7a36f;
+  border-radius: 20px;
+  overflow-y: auto;
+  z-index: 150;
+}
+/* Rat Society - In-game profile close button */
+#gameCanvasWrapper #closet .profile-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f2a65a;
+  color: #76533a;
+  border-radius: 50%;
+  font-size: 22px;
+  z-index: 10;
+}
+
+#gameCanvasWrapper #closet .profile-close:hover {
+  background: #bfe3cf;
+}
+/* Rat Society - Compact wardrobe panel */
+#gameCanvasWrapper #closet .profile-outfits {
+  height: auto;
+  min-height: 420px;
+  padding: 12px;
+}
+
+#gameCanvasWrapper #closet #profileOutfitGrid {
+  grid-template-columns: repeat(2, minmax(0, 120px));
+  grid-template-rows: repeat(2, 120px);
+  min-height: 250px;
+}
+
+#gameCanvasWrapper #closet .profile-outfit-item {
+  height: 120px;
+}
+/* Rat Society - In-game biography spacing */
+#gameCanvasWrapper #closet .profile-biography {
+  transform: none;
+  margin-top: 12px;
+  padding: 12px 16px;
+  background: #fff1df;
+  border: 1px solid #d7a36f;
+  border-radius: 14px;
+}
+
+#gameCanvasWrapper #closet .profile-biography h3 {
+  margin: 0 0 8px;
+  line-height: 1.4;
+  color: #76533a;
+}
+
+#gameCanvasWrapper #closet #profileBioDisplay {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+/* Rat Society - Profile button theme */
+#gameCanvasWrapper #closet .profile-actions button,
+#gameCanvasWrapper #closet .wardrobe-tab,
+#gameCanvasWrapper #closet #wardrobePagination button {
+  background: #f2a65a;
+  color: #76533a;
+  border: 1px solid #d7a36f;
+  min-height: 30px;
+}
+
+#gameCanvasWrapper #closet .wardrobe-tab.active {
+  background: #ffe0b5;
+  border-color: #c58b50;
+}
+
+#gameCanvasWrapper #closet .profile-actions button:hover,
+#gameCanvasWrapper #closet .wardrobe-tab:hover,
+#gameCanvasWrapper #closet #wardrobePagination button:hover {
+  background: #bfe3cf;
+}
+/* Rat Society - Final profile spacing */
+#gameCanvasWrapper #closet #wardrobeTabs .wardrobe-tab {
+  background: #f2a65a !important;
+  color: #76533a !important;
+  min-height: 26px;
+}
+
+#gameCanvasWrapper #closet #wardrobeTabs .wardrobe-tab.active {
+  background: #ffe0b5 !important;
+}
+
+#gameCanvasWrapper #closet #wardrobeTabs .wardrobe-tab:hover {
+  background: #bfe3cf !important;
+}
+
+#gameCanvasWrapper #closet .profile-main {
+  margin: 8px 0;
+}
+
+#gameCanvasWrapper #closet .profile-actions {
+  margin-top: 8px;
+}
+/* Rat Society - Reduce profile vertical spacing */
+#gameCanvasWrapper #closet .profile-outfits {
+  height: 420px;
+  min-height: 0;
+}
+
+#gameCanvasWrapper #closet #preview {
+  max-width: 260px;
+}
+
+#gameCanvasWrapper #closet .profile-actions {
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+#gameCanvasWrapper #closet #wardrobePagination {
+  margin-top: 8px;
+}
+/* Keep wardrobe navigation inside the panel */
+#gameCanvasWrapper #closet #profileOutfitGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 110px);
+  grid-template-rows: repeat(2, 110px);
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+  height: 230px;
+}
+
+#gameCanvasWrapper #closet #profileOutfitGrid .profile-outfit-item {
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+}
+/* Adjust wardrobe navigation position */
+#gameCanvasWrapper #closet #wardrobePagination {
+  transform: none;
+  margin-top: 12px;
+}
+/* Profile orange theme */
+#gameCanvasWrapper #closet .profile-avatar {
+    background: linear-gradient(160deg, #ffe4c4, #fff0d9);
+    border-color: #e5b17d;
+    height: 310px !important;
+    min-height: 0 !important;
+    box-sizing: border-box;
+}
+
+#gameCanvasWrapper #closet .profile-avatar h3,
+#gameCanvasWrapper #closet .profile-outfits h3,
+#gameCanvasWrapper #closet label {
+  color: #76533a;
+}
+
+#gameCanvasWrapper #closet .profile-outfits,
+#gameCanvasWrapper #closet .profile-outfits label,
+#gameCanvasWrapper #closet input {
+  border-color: #e5b17d;
+}
+
+#gameCanvasWrapper #closet #profileOutfitGrid .profile-outfit-item {
+  background: #fff8ee;
+  border-color: #e5b17d;
+  color: #76533a;
+}
+
+#gameCanvasWrapper #closet #profileOutfitGrid .profile-outfit-item.selected {
+  background: #ffe0b5;
+  border-color: #d48c45;
+  box-shadow: 0 0 0 2px rgba(212, 140, 69, 0.2);
+}
+/* Enlarge face thumbnails only */
+#gameCanvasWrapper #closet:has(
+  .wardrobe-tab[data-category="faces"].active
+) #profileOutfitGrid .profile-outfit-item {
+  overflow: hidden;
+}
+
+#gameCanvasWrapper #closet:has(
+  .wardrobe-tab[data-category="faces"].active
+) #profileOutfitGrid .profile-outfit-item img {
+  transform: scale(2.5);
+transform-origin: center 27%;
+}
+/* Compact wardrobe slots */
+#closet #profileOutfitGrid {
+    display: grid;
+    grid-template-columns: repeat(2, 85px) !important;
+    grid-template-rows: repeat(2, 85px) !important;
+    width: 182px !important;
+    height: 182px !important;
+    min-height: 182px !important;
+    gap: 12px !important;
+    margin: 24px auto 0 !important;
+    justify-content: center;
+    align-content: center;
+    justify-items: center;
+    align-items: center;
+}
+
+#closet #profileOutfitGrid .profile-outfit-item {
+    width: 85px !important;
+    height: 85px !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    box-sizing: border-box;
+}
+
+#closet #wardrobePagination {
+    margin-top: 20px !important;
+}
+/* Compact wardrobe panel */
+#closet .profile-outfits {
+    height: 414px !important;
+    min-height: 0 !important;
+    box-sizing: border-box;
+}
+#closet #profileOutfitGrid .profile-outfit-item {
+    width: 85px !important;
+    height: 85px !important;
+    min-height: 0 !important;
+    box-sizing: border-box;
+}
+/* Narrower profile layout */
+#closet {
+    width: min(680px, 95%) !important;
+    max-width: 680px !important;
+}
+
+#closet .profile-main {
+    grid-template-columns: 1.15fr 0.85fr !important;
+}
+/* Profile text spacing */
+#closet > h2 {
+    margin: 0 0 6px !important;
+    line-height: 1.1;
+}
+
+#closet .profile-avatar h3 {
+    margin: 0 0 12px !important;
+    line-height: 1.3;
+}
+
+#closet .profile-biography h3 {
+    margin: 0 0 10px !important;
+    line-height: 1.3;
+}
+
+#closet > h2 {
+    margin: 0 0 6px !important;
+    line-height: 1.1;
+}
+/* Public player profile - centered window */
+#gameCanvasWrapper #publicProfile {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: min(440px, 90%);
+    height: fit-content;
+    max-height: 85%;
+    padding: 20px;
+    box-sizing: border-box;
+
+    background: #fff8ee;
+    color: #76533a;
+    border: 2px solid #e5b17d;
+    border-radius: 20px;
+
+    overflow-y: auto;
+    transform: none;
+    z-index: 100;
+}
+/* Public profile orange theme */
+#gameCanvasWrapper #publicProfile .profile-avatar {
+    background: linear-gradient(160deg, #ffe4c4, #fff0d9);
+    border-color: #e5b17d;
+}
+
+#gameCanvasWrapper #publicProfile h3,
+#gameCanvasWrapper #publicProfile p {
+    color: #76533a;
+}
+/* Public profile avatar - orange theme */
+#gameCanvasWrapper #publicProfile .public-profile-avatar {
+    background: linear-gradient(160deg, #ffe4c4, #fff0d9);
+    border-color: #e5b17d;
+    color: #76533a;
+}
+/* Public profile admin tools button */
+#gameCanvasWrapper #toggleAdminTools {
+    background: #efa55a;
+    color: #76533a;
+    border: none;
+    border-radius: 12px;
+    margin-left: 6px;
+    cursor: pointer;
+}
+
+#gameCanvasWrapper #toggleAdminTools:hover {
+    background: #c5d9a5;
+}
+
+#gameCanvasWrapper #toggleAdminTools[hidden],
+#gameCanvasWrapper #adminCurrencyManager[hidden] {
+    display: none !important;
+}
+/* Admin currency manager - orange theme */
+#gameCanvasWrapper #adminCurrencyManager {
+    background: #fff0dc;
+    border: 1px solid #e5b17d;
+    border-radius: 12px;
+    color: #76533a;
+    padding: 14px;
+}
+
+#gameCanvasWrapper #adminCurrencyManager input {
+    background: #fff8ee;
+    color: #76533a;
+    border: 1px solid #e5b17d;
+}
+
+#gameCanvasWrapper #adminCurrencyManager button {
+    background: #efa55a;
+    color: #76533a;
+}
+
+#gameCanvasWrapper #adminCurrencyManager button:hover {
+    background: #c5d9a5;
+}
+/* Expanded admin profile */
+#gameCanvasWrapper #publicProfile:has(#adminCurrencyManager:not([hidden])) {
+    width: min(760px, 95%) !important;
+    max-width: 760px !important;
+}
+
+#gameCanvasWrapper #publicProfile:has(#adminCurrencyManager:not([hidden])) .public-profile-layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    align-items: start;
+}
+
+#gameCanvasWrapper #publicProfile:has(#adminCurrencyManager:not([hidden])) .public-profile-bio {
+    grid-column: 1;
+}
+
+#gameCanvasWrapper #adminCurrencyManager:not([hidden]) {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+}
+/* Admin panel spacing */
+#gameCanvasWrapper #adminCurrencyManager {
+    margin-top: 0;
+    padding: 16px;
+}
+
+#gameCanvasWrapper #adminCurrencyManager h3 {
+    margin: 0 0 12px !important;
+    line-height: 1.3;
+}
+
+#gameCanvasWrapper #adminTargetBalance {
+    margin: 0 0 16px;
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+#gameCanvasWrapper #adminCurrencyManager label {
+    display: block;
+    margin-bottom: 8px;
+}
+
+#gameCanvasWrapper #adminCurrencyManager .profile-actions {
+    margin-top: 12px;
+    gap: 8px;
+}
+/* Public profile close button */
+#gameCanvasWrapper #closePublicProfile {
+    background: #efa55a;
+    color: #76533a;
+    border: none;
+    border-radius: 12px;
+}
+
+#gameCanvasWrapper #closePublicProfile:hover {
+    background: #c5d9a5;
+    color: #76533a;
+}
+/* Balance My Profile heading spacing */
+#gameCanvasWrapper #closet > h2 {
+    margin: 0 0 14px !important;
+    padding: 0 !important;
+    line-height: 1.2 !important;
+    text-align: center;
+}
+/* Reduce profile bottom button spacing */
+#gameCanvasWrapper #closet .profile-actions {
+    margin-top: 0px !important;
+    padding-top: 0 !important;
+}
+/* My Profile - compact bottom buttons */
+#gameCanvasWrapper #closet > .profile-actions {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    padding: 0 !important;
+}
+
+#gameCanvasWrapper #closet {
+    padding-bottom: 12px !important;
+}
+/* Hide My Wardrobe heading */
+#gameCanvasWrapper #closet .profile-outfits h3 {
+    display: none !important;
 }

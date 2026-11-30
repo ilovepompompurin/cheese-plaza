@@ -2,6 +2,31 @@ const http = require("http"),
   fs = require("fs"),
   crypto = require("crypto");
 const nodemailer = require("nodemailer");
+const dns = require("node:dns").promises;
+// Check whether an email domain can receive mail
+async function validateEmailDomain(email) {
+  const domain = email.split("@")[1];
+
+  try {
+    const records = await dns.resolveMx(domain);
+
+    return records.some((record) => record.exchange && record.exchange !== ".");
+  } catch (error) {
+    if (error.code === "ENOTFOUND") return false;
+
+    if (error.code === "ENODATA") {
+      try {
+        await dns.lookup(domain);
+        return true;
+      } catch (lookupError) {
+        if (lookupError.code === "ENOTFOUND") return false;
+        throw lookupError;
+      }
+    }
+
+    throw error;
+  }
+}
 
 /* Send transactional emails using Resend */
 async function sendRatSocietyEmail(to, subject, text) {
@@ -84,6 +109,23 @@ cheese_balance INTEGER NOT NULL DEFAULT 0
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
+  // Store each player's selected fur color
+  await db.query(`
+  ALTER TABLE player_accounts
+  ADD COLUMN IF NOT EXISTS fur_color VARCHAR(7)
+NOT NULL DEFAULT '#ffffff'
+`);
+  // Store persistent login tokens for remembered accounts
+  await db.query(`
+  CREATE TABLE IF NOT EXISTS player_remember_tokens (
+    id UUID PRIMARY KEY,
+    account_id UUID NOT NULL
+      REFERENCES player_accounts(id) ON DELETE CASCADE,
+    token_hash TEXT UNIQUE NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL
+  )
+`);
   // Store purchased outfits for registered players
   await db.query(`
   CREATE TABLE IF NOT EXISTS player_owned_clothes (
@@ -602,6 +644,10 @@ const server = http.createServer(async (req, res) => {
         .toLowerCase();
 
       const password = b.password;
+      // Validate the registration email address
+      if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return send(res, { error: "Please enter a valid email address." }, 400);
+      }
 
       if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
         return send(
@@ -629,10 +675,62 @@ const server = http.createServer(async (req, res) => {
           400,
         );
       }
+      // Verify that the email domain can receive mail
+      // Limit repeated registration requests
+      if (
+        !allowEmailVerificationRequest(getRequestIp(req)) ||
+        !allowEmailVerificationEmailRequest(email)
+      ) {
+        return send(
+          res,
+          {
+            error:
+              "Too many registration requests. Please try again in 15 minutes.",
+          },
+          429,
+        );
+      }
+      try {
+        if (!(await validateEmailDomain(email))) {
+          return send(
+            res,
+            { error: "Invalid email domain. Please check your email address." },
+            400,
+          );
+        }
+      } catch (error) {
+        console.error("Email domain validation failed:", error);
+        return send(
+          res,
+          { error: "Unable to validate your email. Please try again later." },
+          503,
+        );
+      }
       const client = await db.connect();
       try {
         await client.query("BEGIN");
-        const id = crypto.randomUUID();
+        // Check whether the username already has a pending registration
+        const existingAccount = await client.query(
+          `SELECT id, password_hash, email_verified
+   FROM player_accounts
+   WHERE LOWER(username) = LOWER($1)
+   FOR UPDATE`,
+          [username],
+        );
+
+        const pendingAccount = existingAccount.rows[0];
+        // Protect existing accounts
+        if (pendingAccount) {
+          if (
+            pendingAccount.email_verified ||
+            !verifyPlayerPassword(password, pendingAccount.password_hash)
+          ) {
+            await client.query("ROLLBACK");
+
+            return send(res, { error: "Username already taken." }, 409);
+          }
+        }
+        const id = pendingAccount ? pendingAccount.id : crypto.randomUUID();
         const passwordHash = hashPlayerPassword(password);
 
         const verificationToken = crypto.randomBytes(32).toString("hex");
@@ -645,19 +743,48 @@ const server = http.createServer(async (req, res) => {
           Date.now() + 24 * 60 * 60 * 1000,
         );
 
-        await client.query(
-          `INSERT INTO player_accounts (id, username, email, password_hash)
-   VALUES ($1, $2, $3, $4)`,
-          [id, username, email, passwordHash],
-        );
-        // Grant the free starter outfit to new accounts
-        await client.query(
-          `INSERT INTO player_owned_clothes
-   (account_id, outfit_id)
-   VALUES ($1, $2)`,
-          [id, "outfit1"],
-        );
-
+        if (pendingAccount) {
+          // Update the email for an unverified account
+          await client.query(
+            `UPDATE player_accounts
+     SET email = $1
+     WHERE id = $2 AND email_verified = false`,
+            [email, id],
+          );
+        } else {
+          // Create a new player account
+          await client.query(
+            `INSERT INTO player_accounts
+     (id, username, email, password_hash)
+     VALUES ($1, $2, $3, $4)`,
+            [id, username, email, passwordHash],
+          );
+        }
+        // Grant the free starter outfit only to new accounts
+        if (!pendingAccount) {
+          await client.query(
+            `INSERT INTO player_owned_clothes
+     (account_id, outfit_id)
+     VALUES ($1, $2)`,
+            [id, "outfit1"],
+          );
+        }
+        // Remove previous verification links for pending accounts
+        if (pendingAccount) {
+          await client.query(
+            `DELETE FROM email_verification_tokens
+     WHERE account_id = $1`,
+            [id],
+          );
+        }
+        // Remove old password reset links for pending accounts
+        if (pendingAccount) {
+          await client.query(
+            `DELETE FROM password_reset_tokens
+     WHERE account_id = $1`,
+            [id],
+          );
+        }
         await client.query(
           `INSERT INTO email_verification_tokens
    (account_id, token_hash, expires_at)
@@ -686,11 +813,20 @@ If you didn't create a Rat Society account, you can ignore this email.
           );
         } catch (emailError) {
           console.error("Registration verification email failed:", emailError);
+
+          return send(res, {
+            success: true,
+            emailVerificationRequired: true,
+            message:
+              "Your account is pending verification, but we could not send your verification email. Please check your email address and try resending.",
+          });
         }
         return send(res, {
           success: true,
           emailVerificationRequired: true,
-          message: "Account created. Please verify your email address.",
+          message: pendingAccount
+            ? "Email updated! Please check your inbox for a new verification link."
+            : "Account created. Please verify your email address.",
         });
       } catch (error) {
         try {
@@ -787,6 +923,21 @@ If you didn't create a Rat Society account, you can ignore this email.
 
         try {
           await client.query("BEGIN");
+          // Confirm the account still uses this email address
+          const currentAccount = await client.query(
+            `SELECT id
+   FROM player_accounts
+   WHERE id = $1
+     AND email = $2
+     AND email_verified = false
+   FOR UPDATE`,
+            [account.id, email],
+          );
+
+          if (currentAccount.rows.length === 0) {
+            await client.query("ROLLBACK");
+            return send(res, genericResponse);
+          }
           // Invalidate previous verification tokens for this account
           await client.query(
             `UPDATE email_verification_tokens
@@ -877,12 +1028,14 @@ If you didn't request this email, you can safely ignore it.
         await client.query("BEGIN");
 
         const result = await client.query(
-          `SELECT account_id
-     FROM email_verification_tokens
-     WHERE token_hash = $1
-       AND used_at IS NULL
-       AND expires_at > NOW()
-     FOR UPDATE`,
+          `SELECT t.account_id
+ FROM email_verification_tokens t
+ JOIN player_accounts a ON a.id = t.account_id
+ WHERE t.token_hash = $1
+   AND t.used_at IS NULL
+   AND t.expires_at > NOW()
+   AND a.email_verified = false
+ FOR UPDATE OF a`,
           [tokenHash],
         );
         if (result.rows.length === 0) {
@@ -895,6 +1048,26 @@ If you didn't request this email, you can safely ignore it.
           );
         }
         const accountId = result.rows[0].account_id;
+        // Confirm the verification token is still valid
+        const validToken = await client.query(
+          `SELECT account_id
+   FROM email_verification_tokens
+   WHERE account_id = $1
+     AND token_hash = $2
+     AND used_at IS NULL
+     AND expires_at > NOW()`,
+          [accountId, tokenHash],
+        );
+
+        if (validToken.rows.length === 0) {
+          await client.query("ROLLBACK");
+
+          return send(
+            res,
+            { error: "This verification link is invalid or expired." },
+            400,
+          );
+        }
 
         await client.query(
           `UPDATE player_accounts
@@ -951,10 +1124,25 @@ If you didn't request this email, you can safely ignore it.
         return send(res, { authenticated: false }, 401);
       }
 
-      return send(res, {
-        authenticated: true,
-        username: accountSession.username,
-      });
+      try {
+        const result = await db.query(
+          "SELECT fur_color FROM player_accounts WHERE id = $1",
+          [accountSession.accountId],
+        );
+
+        if (!result.rows.length) {
+          return send(res, { authenticated: false }, 401);
+        }
+
+        return send(res, {
+          authenticated: true,
+          username: accountSession.username,
+          fur_color: result.rows[0].fur_color || "#ffffff",
+        });
+      } catch (error) {
+        console.error("Failed to restore account:", error.message);
+        return send(res, { error: "Unable to restore account." }, 500);
+      }
     }
 
     // Admin currency management — registered accounts only
@@ -1343,12 +1531,14 @@ If you didn't request this email, you can safely ignore it.
 
         // Lock the reset token to prevent simultaneous reuse
         const result = await client.query(
-          `SELECT account_id
-       FROM password_reset_tokens
-       WHERE token_hash = $1
-         AND used_at IS NULL
-         AND expires_at > NOW()
-       FOR UPDATE`,
+          `SELECT t.account_id
+ FROM password_reset_tokens t
+ JOIN player_accounts a ON a.id = t.account_id
+ WHERE t.token_hash = $1
+   AND t.used_at IS NULL
+   AND t.expires_at > NOW()
+   AND a.email_verified = true
+ FOR UPDATE OF a`,
           [tokenHash],
         );
 
@@ -1364,6 +1554,26 @@ If you didn't request this email, you can safely ignore it.
         }
 
         const accountId = result.rows[0].account_id;
+        // Confirm the reset token is still valid
+        const validResetToken = await client.query(
+          `SELECT account_id
+   FROM password_reset_tokens
+   WHERE account_id = $1
+     AND token_hash = $2
+     AND used_at IS NULL
+     AND expires_at > NOW()`,
+          [accountId, tokenHash],
+        );
+
+        if (validResetToken.rows.length === 0) {
+          await client.query("ROLLBACK");
+
+          return send(
+            res,
+            { error: "This reset link is invalid or expired." },
+            400,
+          );
+        }
         const passwordHash = hashPlayerPassword(newPassword);
 
         await client.query(
@@ -1380,7 +1590,12 @@ If you didn't request this email, you can safely ignore it.
        WHERE account_id = $1 AND used_at IS NULL`,
           [accountId],
         );
-
+        // Revoke all remembered logins after a password reset
+        await client.query(
+          `DELETE FROM player_remember_tokens
+   WHERE account_id = $1`,
+          [accountId],
+        );
         await client.query("COMMIT");
 
         // Invalidate existing in-memory login sessions
@@ -1442,7 +1657,7 @@ If you didn't request this email, you can safely ignore it.
         // Look up the account associated with this email
         if (db) {
           const result = await db.query(
-            "SELECT id FROM player_accounts WHERE email = $1",
+            "SELECT id FROM player_accounts WHERE email = $1 AND email_verified = true",
             [email],
           );
 
@@ -1522,7 +1737,134 @@ If you did not request this, you can ignore this email.`,
       // Do not reveal whether an email address is registered
       return send(res, resetRequestResponse);
     }
+    // Read the remembered login cookie for a specific account
+    function getRememberedToken(req, accountId) {
+      const cookieName = `rat_remember_${accountId}=`;
+      const cookies = (req.headers.cookie || "").split(";");
 
+      const cookie = cookies
+        .map((value) => value.trim())
+        .find((value) => value.startsWith(cookieName));
+
+      if (!cookie) return null;
+
+      const token = cookie.slice(cookieName.length);
+
+      return /^[a-f0-9]{64}$/.test(token) ? token : null;
+    }
+    // Forget a remembered account on this browser
+    if (u.pathname === "/account/forget-remembered" && req.method === "POST") {
+      if (!db) {
+        return send(res, { error: "Service unavailable." }, 503);
+      }
+
+      const accountId = String(b.accountId || "");
+
+      if (!/^[a-f0-9-]{36}$/i.test(accountId)) {
+        return send(res, { error: "Invalid account." }, 400);
+      }
+
+      const rememberToken = getRememberedToken(req, accountId);
+
+      try {
+        if (rememberToken) {
+          const tokenHash = crypto
+            .createHash("sha256")
+            .update(rememberToken)
+            .digest("hex");
+
+          await db.query(
+            `DELETE FROM player_remember_tokens
+         WHERE account_id::text = $1
+         AND token_hash = $2`,
+            [accountId, tokenHash],
+          );
+        }
+
+        res.setHeader(
+          "Set-Cookie",
+          `rat_remember_${accountId}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${
+            process.env.NODE_ENV === "production" ? "; Secure" : ""
+          }`,
+        );
+
+        return send(res, { success: true });
+      } catch (error) {
+        console.error("Forget account failed:", error.message);
+        return send(res, { error: "Unable to forget account." }, 500);
+      }
+    }
+    // Log in using a remembered account
+    if (u.pathname === "/account/remembered-login" && req.method === "POST") {
+      if (!db) {
+        return send(res, { error: "Login unavailable." }, 503);
+      }
+
+      const accountId = String(b.accountId || "");
+
+      const rememberToken = getRememberedToken(req, accountId);
+
+      if (!rememberToken) {
+        return send(
+          res,
+          {
+            error:
+              "Your remembered login has expired. Please enter your password again.",
+            rememberedLoginExpired: true,
+          },
+          401,
+        );
+      }
+
+      const tokenHash = crypto
+        .createHash("sha256")
+        .update(rememberToken)
+        .digest("hex");
+
+      try {
+        const result = await db.query(
+          `SELECT a.id, a.username, a.cheese_balance, a.fur_color
+       FROM player_remember_tokens t
+       JOIN player_accounts a ON a.id = t.account_id
+       WHERE a.id::text = $1
+       AND t.token_hash = $2
+       AND t.expires_at > NOW()
+       AND a.email_verified = TRUE`,
+          [accountId, tokenHash],
+        );
+
+        const account = result.rows[0];
+
+        if (!account) {
+          return send(
+            res,
+            {
+              error:
+                "Your remembered login has expired. Please enter your password again.",
+              rememberedLoginExpired: true,
+            },
+            401,
+          );
+        }
+
+        const token = crypto.randomBytes(32).toString("hex");
+
+        playerSessions.set(token, {
+          accountId: account.id,
+          username: account.username,
+          createdAt: Date.now(),
+        });
+
+        return send(res, {
+          success: true,
+          token,
+          account,
+        });
+      } catch (error) {
+        console.error("Remembered account login failed:", error.message);
+        return send(res, { error: "Login failed." }, 500);
+      }
+    }
     // Authenticate a returning player
     if (u.pathname === "/account/login" && req.method === "POST") {
       if (!db) {
@@ -1531,6 +1873,7 @@ If you did not request this, you can ignore this email.`,
 
       const username = String(b.username || "").trim();
       const password = b.password;
+      const rememberMe = b.rememberMe === true;
 
       if (
         typeof password !== "string" ||
@@ -1541,7 +1884,7 @@ If you did not request this, you can ignore this email.`,
 
       try {
         const result = await db.query(
-          `SELECT id, username, password_hash, cheese_balance, email_verified
+          `SELECT id, username, password_hash, cheese_balance, email_verified, fur_color
  FROM player_accounts
  WHERE username = $1`,
           [username],
@@ -1566,6 +1909,30 @@ If you did not request this, you can ignore this email.`,
             403,
           );
         }
+        // Generate a persistent token when Remember Me is selected
+        let rememberToken = null;
+
+        if (rememberMe) {
+          rememberToken = crypto.randomBytes(32).toString("hex");
+
+          const rememberTokenHash = crypto
+            .createHash("sha256")
+            .update(rememberToken)
+            .digest("hex");
+
+          await db.query(
+            `INSERT INTO player_remember_tokens
+     (id, account_id, token_hash, expires_at)
+     VALUES ($1, $2, $3, NOW() + INTERVAL '30 days')`,
+            [crypto.randomUUID(), account.id, rememberTokenHash],
+          );
+          res.setHeader(
+            "Set-Cookie",
+            `rat_remember_${account.id}=${rememberToken}; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000${
+              process.env.NODE_ENV === "production" ? "; Secure" : ""
+            }`,
+          );
+        }
         // Create a secure session for this player
         const token = crypto.randomBytes(32).toString("hex");
 
@@ -1582,6 +1949,7 @@ If you did not request this, you can ignore this email.`,
             id: account.id,
             username: account.username,
             cheese_balance: account.cheese_balance,
+            fur_color: account.fur_color,
           },
         });
       } catch (error) {
@@ -1705,7 +2073,24 @@ If you did not request this, you can ignore this email.`,
       const id = crypto.randomUUID();
       // Temporary account identifier (not yet authenticated)
 
-      const color = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : "#e9ab76";
+      let color = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : "#ffffff";
+
+      // Load saved fur color for registered players
+      if (accountId && db) {
+        try {
+          const result = await db.query(
+            "SELECT fur_color FROM player_accounts WHERE id = $1",
+            [accountId],
+          );
+
+          color = result.rows[0]?.fur_color || "#ffffff";
+        } catch (error) {
+          console.error("Failed to load fur color:", error.message);
+          return send(res, { error: "Unable to load fur color." }, 500);
+        }
+      }
+
+      joiningStyle.color = color;
       r.players.set(id, {
         id,
         accountId,
@@ -1770,9 +2155,27 @@ If you did not request this, you can ignore this email.`,
         );
       }
 
+      // Validate the selected fur color
+      const selectedColor = color(b.color, p.color);
+
+      // Save fur color for registered accounts
+      if (p.accountId && db) {
+        try {
+          await db.query(
+            `UPDATE player_accounts
+       SET fur_color = $1
+       WHERE id = $2`,
+            [selectedColor, p.accountId],
+          );
+        } catch (error) {
+          console.error("Failed to save fur color:", error.message);
+          return send(res, { error: "Unable to save fur color." }, 500);
+        }
+      }
+
       // Update the player's appearance
       Object.assign(p, requestedStyle);
-      p.color = color(b.color, p.color);
+      p.color = selectedColor;
     } else if (u.pathname === "/bio") {
       // Save the player's biography on the multiplayer server
       p.bio = String(b.bio || "")

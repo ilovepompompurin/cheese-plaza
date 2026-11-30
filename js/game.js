@@ -520,7 +520,7 @@ $("saveNewPassword").onclick = async () => {
 
 $("room").value = q.get("room") || "PLAZA";
 $("name").value = saved.name || "Guest";
-$("color").value = saved.color || "#e9ab76";
+$("color").value = saved.color || "#ffffff";
 async function api(path, data = {}) {
   const res = await fetch(path, {
     method: "POST",
@@ -528,7 +528,12 @@ async function api(path, data = {}) {
     body: JSON.stringify({ ...session, ...data }),
   });
   const out = await res.json();
-  if (!res.ok) throw Error(out.error);
+  if (!res.ok) {
+    const error = new Error(out.error);
+    error.status = res.status;
+    error.rememberedLoginExpired = out.rememberedLoginExpired === true;
+    throw error;
+  }
   return out;
 }
 
@@ -550,6 +555,10 @@ if (savedAccountToken) {
       await Promise.all([syncCheeseBalance(), syncOwnedClothes()]);
       // Restore the verified account
       $("name").value = result.username;
+      // Restore the account's saved fur color
+      saved.color = result.fur_color || "#ffffff";
+      $("fur").value = saved.color;
+      $("color").value = saved.color;
       $("enter").textContent = "Enter Plaza";
 
       $("logoutAccount").hidden = false;
@@ -703,7 +712,162 @@ $("cancelRecovery").onclick = () => {
   $("passwordRecoveryForm").hidden = true;
   $("loginAccount").click();
 };
+// Display remembered accounts in the login window
+function renderRememberedAccounts() {
+  const list = $("rememberedAccountsList");
+  const section = $("rememberedAccountsSection");
 
+  let accounts = [];
+
+  try {
+    accounts = JSON.parse(
+      localStorage.getItem("ratRememberedAccounts") || "[]",
+    );
+
+    if (!Array.isArray(accounts)) accounts = [];
+  } catch {
+    accounts = [];
+  }
+
+  list.replaceChildren();
+
+  for (const account of accounts) {
+    if (!account || !account.id || !account.username) continue;
+
+    const button = document.createElement("button");
+
+    button.type = "button";
+    button.className = "rememberedAccountButton";
+    button.textContent = account.username;
+    button.dataset.accountId = account.id;
+    button.onclick = () => loginRememberedAccount(account.id);
+
+    const row = document.createElement("div");
+    row.className = "rememberedAccountRow";
+
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "removeRememberedAccount";
+    removeButton.textContent = "×";
+    removeButton.title = "Forget this account";
+    removeButton.setAttribute("aria-label", "Forget " + account.username);
+    removeButton.onclick = async () => {
+      removeButton.disabled = true;
+
+      try {
+        await api("/account/forget-remembered", {
+          accountId: account.id,
+        });
+
+        const updatedAccounts = accounts.filter(
+          (saved) => saved.id !== account.id,
+        );
+
+        localStorage.setItem(
+          "ratRememberedAccounts",
+          JSON.stringify(updatedAccounts),
+        );
+
+        renderRememberedAccounts();
+      } catch (error) {
+        $("accountError").textContent = error.message;
+        $("accountError").hidden = false;
+      } finally {
+        removeButton.disabled = false;
+      }
+    };
+
+    row.appendChild(button);
+    row.appendChild(removeButton);
+    list.appendChild(row);
+  }
+
+  section.hidden = list.children.length === 0;
+}
+// Log in using a remembered account
+async function loginRememberedAccount(accountId) {
+  const submitButton = $("accountSubmit");
+
+  if (submitButton.disabled) return;
+
+  submitButton.disabled = true;
+  const message = $("accountError");
+  message.classList.remove("success");
+  message.hidden = true;
+
+  try {
+    const wasPlayingAsGuest = Boolean(session);
+
+    const result = await api("/account/remembered-login", {
+      accountId,
+    });
+
+    if (session) {
+      await api("/leave");
+
+      if (stream) {
+        stream.close();
+        stream = null;
+      }
+
+      session = null;
+      players = [];
+      me = null;
+    }
+
+    await completeAccountLogin(result, wasPlayingAsGuest);
+  } catch (error) {
+    if (error.rememberedLoginExpired) {
+      const accounts = JSON.parse(
+        localStorage.getItem("ratRememberedAccounts") || "[]",
+      );
+
+      const account = accounts.find((saved) => saved.id === accountId);
+
+      if (account) {
+        $("accountUsername").value = account.username;
+        $("accountPassword").value = "";
+        $("accountPassword").focus();
+      }
+    }
+
+    message.textContent = error.message;
+    message.hidden = false;
+  } finally {
+    submitButton.disabled = false;
+  }
+}
+// Complete login for both regular and remembered accounts
+async function completeAccountLogin(result, wasPlayingAsGuest) {
+  sessionStorage.setItem("cheeseAccountToken", result.token);
+
+  coins = 0;
+  ownedClothes = [];
+
+  await Promise.all([syncCheeseBalance(), syncOwnedClothes()]);
+
+  $("loginAccount").hidden = true;
+  $("registerAccount").hidden = true;
+  $("logoutAccount").hidden = false;
+
+  $("name").value = result.account.username;
+  // Load the account's saved fur color
+  saved.color = result.account.fur_color || "#ffffff";
+  $("fur").value = saved.color;
+  $("color").value = saved.color;
+  $("enter").textContent = "Enter Plaza";
+
+  $("accountPassword").value = "";
+  $("accountForm").hidden = true;
+  $("welcomeContent").hidden = false;
+
+  if (wasPlayingAsGuest) {
+    await $("enter").onclick();
+  }
+
+  $("accountError").textContent = "";
+  $("accountError").hidden = true;
+}
 /* Open the Cheese Plaza login form */
 $("loginAccount").onclick = () => {
   $("accountEmailSection").hidden = true;
@@ -713,6 +877,9 @@ $("loginAccount").onclick = () => {
   $("welcomeContent").hidden = true;
   $("accountForm").hidden = false;
   $("accountFormTitle").textContent = "Login";
+  $("rememberMeSection").hidden = false;
+  $("rememberMe").checked = false;
+  renderRememberedAccounts();
   $("forgotPasswordButton").hidden = false;
   $("accountSubmit").textContent = "Login";
 
@@ -767,6 +934,7 @@ $("togglePassword").onclick = () => {
 
 /* Submit Cheese Plaza login or registration */
 $("accountSubmit").onclick = async () => {
+  if ($("accountSubmit").disabled) return;
   // Reset notification styling before each login or registration attempt
   $("accountError").classList.remove("success");
   const username = $("accountUsername").value.trim();
@@ -835,6 +1003,7 @@ $("accountSubmit").onclick = async () => {
     const result = await api("/account/login", {
       username,
       password,
+      rememberMe: $("rememberMe").checked,
     });
 
     // Disconnect the Guest character before switching accounts
@@ -850,35 +1019,27 @@ $("accountSubmit").onclick = async () => {
       players = [];
       me = null;
     }
+    // Save remembered account details on this browser
+    if ($("rememberMe").checked) {
+      const rememberedAccounts = JSON.parse(
+        localStorage.getItem("ratRememberedAccounts") || "[]",
+      );
 
-    sessionStorage.setItem("cheeseAccountToken", result.token);
-    coins = 0;
-    ownedClothes = [];
-    await Promise.all([syncCheeseBalance(), syncOwnedClothes()]);
+      const updatedAccounts = rememberedAccounts.filter(
+        (account) => account.id !== result.account.id,
+      );
 
-    /* Update account buttons after login */
-    $("loginAccount").hidden = true;
-    $("registerAccount").hidden = true;
-    $("logoutAccount").hidden = false;
+      updatedAccounts.push({
+        id: result.account.id,
+        username: result.account.username,
+      });
 
-    $("name").value = result.account.username;
-    $("enter").textContent = "Enter Plaza";
-
-    $("accountPassword").value = "";
-    $("accountForm").hidden = true;
-    $("welcomeContent").hidden = false;
-
-    // Automatically rejoin if the player was already playing as a Guest
-    if (wasPlayingAsGuest) {
-      await $("enter").onclick();
+      localStorage.setItem(
+        "ratRememberedAccounts",
+        JSON.stringify(updatedAccounts),
+      );
     }
-
-    $("accountError").textContent = "";
-    $("accountError").hidden = true;
-
-    $("accountError").textContent = isRegistering
-      ? "Account created! Click Enter Plaza to join."
-      : "Login successful! Click Enter Plaza to join.";
+    await completeAccountLogin(result, wasPlayingAsGuest);
   } catch (error) {
     $("accountError").textContent = error.message;
   } finally {
@@ -896,6 +1057,9 @@ $("registerAccount").onclick = () => {
   $("welcomeContent").hidden = true;
   $("accountForm").hidden = false;
   $("accountFormTitle").textContent = "Register";
+  $("rememberMeSection").hidden = true;
+  $("rememberedAccountsSection").hidden = true;
+  $("rememberMe").checked = false;
   $("accountSubmit").textContent = "Create Account";
 
   $("accountUsername").value = "";
@@ -961,6 +1125,40 @@ $("enter").onclick = async () => {
         serverTimeOffset = d.serverTime - Date.now();
       }
       players = d.players;
+      // Update the live room player list
+      const roomPlayerList = $("roomPlayerList");
+
+      const playerListSignature = JSON.stringify(
+        players.map((p) => [p.id, p.name, p.id === session.id]),
+      );
+
+      if (roomPlayerList.dataset.signature !== playerListSignature) {
+        roomPlayerList.dataset.signature = playerListSignature;
+        roomPlayerList.replaceChildren();
+
+        for (const player of players) {
+          const button = document.createElement("button");
+
+          button.className = "roomPlayerButton";
+          button.type = "button";
+          button.textContent =
+            player.name + (player.id === session.id ? " (You)" : "");
+          button.onclick = () => {
+            $("playerListPanel").hidden = true;
+
+            if (player.id === session.id) {
+              $("dress").click();
+            } else {
+              const selectedPlayer = players.find((p) => p.id === player.id);
+
+              if (selectedPlayer) {
+                openPlayerProfile(selectedPlayer);
+              }
+            }
+          };
+          roomPlayerList.appendChild(button);
+        }
+      }
       const p = players.find((p) => p.id === session.id);
       if (!me && p) me = { ...p };
       if (me && p) {
@@ -1034,6 +1232,7 @@ window.addEventListener("keydown", (e) => {
   if (
     editing ||
     $("closet").open ||
+    $("publicProfile").open ||
     ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)
   )
     return;
@@ -1393,63 +1592,74 @@ canvas.onclick = (e) => {
   const clickedPlayer = getClickedPlayer(x, y);
 
   if (clickedPlayer) {
-    target = null;
-    // Remember which player's profile the admin is viewing
-    window.selectedCurrencyPlayerId = clickedPlayer.id;
-
-    // Keep admin controls hidden until permissions are verified
-    $("adminCurrencyManager").hidden = true;
-    $("adminCheeseAmount").value = "";
-    $("adminCurrencyMessage").textContent = "";
-
-    // Display the selected player's name
-    $("publicProfileName").textContent = clickedPlayer.name;
-
-    $("publicProfileBio").textContent =
-      clickedPlayer.bio || "This player hasn't written a biography yet.";
-
-    // Open the public profile
-    $("publicProfile").showModal();
-    // Check server-side currency management permissions
-    const adminCurrencyManager = $("adminCurrencyManager");
-    const selectedPlayerId = clickedPlayer.id;
-    const accountToken = sessionStorage.getItem("cheeseAccountToken");
-
-    $("adminTargetBalance").textContent = "Current balance: Loading...";
-
-    if (accountToken && !clickedPlayer.isGuest) {
-      api("/account/currency-permission", {
-        token: accountToken,
-        targetUsername: clickedPlayer.name,
-      })
-        .then((result) => {
-          // Only update the currently selected profile
-          if (
-            result.canManageCurrency === true &&
-            window.selectedCurrencyPlayerId === selectedPlayerId &&
-            sessionStorage.getItem("cheeseAccountToken") === accountToken &&
-            $("publicProfile").open
-          ) {
-            $("adminTargetBalance").textContent =
-              `Current balance: 🧀 ${result.cheese_balance}`;
-
-            adminCurrencyManager.hidden = false;
-          }
-        })
-        .catch((error) => {
-          console.error("Admin balance lookup failed:", error);
-
-          if (window.selectedCurrencyPlayerId === selectedPlayerId) {
-            adminCurrencyManager.hidden = true;
-          }
-        });
-    }
-    previewPublicPlayer(clickedPlayer);
+    openPlayerProfile(clickedPlayer);
     return;
   }
 
   target = { x, y };
 };
+
+// Open another player's profile
+function openPlayerProfile(clickedPlayer) {
+  // Stop movement while viewing a profile
+  keys.clear();
+  target = null;
+  // Remember which player's profile the admin is viewing
+  window.selectedCurrencyPlayerId = clickedPlayer.id;
+
+  // Keep admin controls hidden until permissions are verified
+  $("adminCurrencyManager").hidden = true;
+  $("toggleAdminTools").hidden = true;
+  $("toggleAdminTools").textContent = "🧀 Admin Tools";
+  $("adminCheeseAmount").value = "";
+  $("adminCurrencyMessage").textContent = "";
+
+  // Display the selected player's name
+  $("publicProfileName").textContent = clickedPlayer.name;
+
+  $("publicProfileBio").textContent =
+    clickedPlayer.bio || "This player hasn't written a biography yet.";
+
+  // Open the public profile
+  $("closet").close();
+  $("playerListPanel").hidden = true;
+  $("publicProfile").show();
+  // Check server-side currency management permissions
+  const adminCurrencyManager = $("adminCurrencyManager");
+  const selectedPlayerId = clickedPlayer.id;
+  const accountToken = sessionStorage.getItem("cheeseAccountToken");
+
+  $("adminTargetBalance").textContent = "Current balance: Loading...";
+
+  if (accountToken && !clickedPlayer.isGuest) {
+    api("/account/currency-permission", {
+      token: accountToken,
+      targetUsername: clickedPlayer.name,
+    })
+      .then((result) => {
+        // Only update the currently selected profile
+        if (
+          result.canManageCurrency === true &&
+          window.selectedCurrencyPlayerId === selectedPlayerId &&
+          sessionStorage.getItem("cheeseAccountToken") === accountToken &&
+          $("publicProfile").open
+        ) {
+          $("adminTargetBalance").textContent =
+            `Current balance: 🧀 ${result.cheese_balance}`;
+
+          $("toggleAdminTools").hidden = false;
+        }
+      })
+      .catch((error) => {
+        console.error("Admin balance lookup failed:", error);
+
+        if (window.selectedCurrencyPlayerId === selectedPlayerId) {
+          adminCurrencyManager.hidden = true;
+        }
+      });
+  }
+  previewPublicPlayer(clickedPlayer);
+}
 setInterval(() => session && api("/ping").catch(() => {}), 12000);
 window.addEventListener("pagehide", () => {
   if (session) navigator.sendBeacon("/leave", JSON.stringify(session));
@@ -1731,7 +1941,7 @@ function previewPublicPlayer(player) {
   const y = 15;
 
   // Draw player's fur
-  const coloredFur = getColoredFur(player.color || "#e9ab76");
+  const coloredFur = getColoredFur(player.color || "#ffffff");
 
   if (coloredFur) {
     c.drawImage(coloredFur, x, y, width, height);
@@ -1790,6 +2000,18 @@ function previewPublicPlayer(player) {
 /* Close another player's public Profile */
 $("closePublicProfile").onclick = () => {
   $("publicProfile").close();
+};
+$("toggleAdminTools").onclick = () => {
+  const button = $("toggleAdminTools");
+  const manager = $("adminCurrencyManager");
+
+  if (button.hidden) return;
+
+  manager.hidden = !manager.hidden;
+
+  button.textContent = manager.hidden
+    ? "🧀 Admin Tools"
+    : "🧀 Hide Admin Tools";
 };
 // Admin Currency Manager — give or take Cheese
 async function adjustPlayerCheese(action) {
@@ -2039,12 +2261,23 @@ $("editBio").onclick = () => {
     editButton.textContent = "Edit Bio";
   }
 };
+// Open the player list panel
+$("viewPlayers").onclick = () => {
+  if (!session) return;
 
+  const panel = $("playerListPanel");
+  panel.hidden = !panel.hidden;
+};
+
+// Close the player list panel
+$("closePlayerList").onclick = () => {
+  $("playerListPanel").hidden = true;
+};
 $("dress").onclick = () => {
   if (!session) return;
   $("profilePlayerName").textContent =
     saved.name || session?.name || me?.name || "My Mouse";
-  $("fur").value = saved.color || "#e9ab76";
+  $("fur").value = saved.color || "#ffffff";
   updateProfileOutfits();
   renderProfileOutfits();
   $("hat").value = saved.hat || "none";
@@ -2065,7 +2298,9 @@ $("dress").onclick = () => {
   $("profileBioDisplay").hidden = false;
   $("editBio").textContent = "Edit Bio";
 
-  $("closet").showModal();
+  $("publicProfile").close();
+  $("playerListPanel").hidden = true;
+  $("closet").show();
   preview();
 };
 
