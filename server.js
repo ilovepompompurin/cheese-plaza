@@ -1237,10 +1237,9 @@ If you didn't request this email, you can safely ignore it.
           `UPDATE player_accounts
    SET cheese_balance = cheese_balance + $1
    WHERE id = $2
-     AND id <> $3
-     AND cheese_balance + $1 BETWEEN 0 AND 2147483647
+     AND cheese_balance::bigint + $1 BETWEEN 0 AND 2147483647
    RETURNING username, cheese_balance`,
-          [change, targetPlayer.accountId, getPlayerSession(b.token).accountId],
+          [change, targetPlayer.accountId],
         );
 
         if (result.rows.length === 0) {

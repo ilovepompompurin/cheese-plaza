@@ -300,8 +300,13 @@ function renderClothingCatalog() {
     button.textContent = owned ? "Sell" : "Try On";
 
     button.disabled = false;
-
     button.onclick = () => {
+      window.caneSellItem = null;
+      window.tryOnItem = null;
+      window.tryOnOutfit = null;
+      window.tryOnAccessory = null;
+      window.canePurchaseMessage = null;
+
       const isOwned = item.id.startsWith("accessory")
         ? ownedAccessories.includes(item.id)
         : ownedClothes.includes(item.id);
@@ -2293,6 +2298,84 @@ $("toggleAdminTools").onclick = () => {
     ? "🧀 Admin Tools"
     : "🧀 Hide Admin Tools";
 };
+// Toggle personal admin tools
+$("togglePersonalAdminTools").onclick = () => {
+  const button = $("togglePersonalAdminTools");
+  const manager = $("personalAdminCurrencyManager");
+
+  if (button.hidden) return;
+
+  manager.hidden = !manager.hidden;
+
+  button.textContent = manager.hidden
+    ? "🧀 Admin Tools"
+    : "🧀 Hide Admin Tools";
+};
+// Personal Admin Currency Manager
+async function adjustPersonalCheese(action) {
+  const amount = Number($("personalAdminAmount").value);
+  const message = $("personalAdminMessage");
+  const token = sessionStorage.getItem("cheeseAccountToken");
+
+  if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000) {
+    message.textContent = "Enter a valid whole number.";
+    return;
+  }
+
+  if (
+    !token ||
+    !session?.id ||
+    $("togglePersonalAdminTools").hidden ||
+    $("personalAdminCurrencyManager").hidden
+  ) {
+    return;
+  }
+
+  const giveButton = $("personalAdminGive");
+  const takeButton = $("personalAdminTake");
+
+  giveButton.disabled = true;
+  takeButton.disabled = true;
+
+  message.textContent = "Updating Cheese...";
+
+  try {
+    const result = await api("/account/manage-cheese", {
+      token,
+      targetPlayerId: session.id,
+      targetUsername: saved.name || session.name,
+      action,
+      amount,
+    });
+
+    if (!result.success) {
+      throw new Error(result.error || "Currency update failed.");
+    }
+
+    if (sessionStorage.getItem("cheeseAccountToken") !== token) {
+      return;
+    }
+
+    coins = Number(result.cheese_balance);
+
+    $("personalAdminBalance").textContent = `Current balance: 🧀 ${coins}`;
+
+    if (currentShop === "clothing") {
+      $("shopCoins").textContent = coins;
+    }
+
+    $("personalAdminAmount").value = "";
+    message.textContent = "Balance updated!";
+  } catch (error) {
+    message.textContent = error.message || "Currency update failed.";
+  } finally {
+    giveButton.disabled = false;
+    takeButton.disabled = false;
+  }
+}
+
+$("personalAdminGive").onclick = () => adjustPersonalCheese("give");
+$("personalAdminTake").onclick = () => adjustPersonalCheese("take");
 // Admin Currency Manager — give or take Cheese
 async function adjustPlayerCheese(action) {
   const amount = Number($("adminCheeseAmount").value);
@@ -2483,8 +2566,24 @@ function renderProfileOutfits() {
 
     if (item.image) {
       const image = document.createElement("img");
-      image.src = item.image;
       image.alt = item.name;
+
+      if (wardrobeCategory === "accessories") {
+        const original = new Image();
+
+        original.onload = () => {
+          image.src = cropAccessoryThumbnail(original);
+        };
+
+        original.onerror = () => {
+          image.src = item.image;
+        };
+
+        original.src = item.image;
+      } else {
+        image.src = item.image;
+      }
+
       button.appendChild(image);
     } else {
       button.textContent = item.emoji || "None";
@@ -2570,6 +2669,34 @@ $("closePlayerList").onclick = () => {
 };
 $("dress").onclick = () => {
   if (!session) return;
+  // Reset personal admin controls
+  $("togglePersonalAdminTools").hidden = true;
+  $("personalAdminCurrencyManager").hidden = true;
+  $("togglePersonalAdminTools").textContent = "🧀 Admin Tools";
+  $("personalAdminAmount").value = "";
+  $("personalAdminMessage").textContent = "";
+
+  // Verify personal admin permissions
+  const personalToken = sessionStorage.getItem("cheeseAccountToken");
+
+  if (personalToken) {
+    api("/account/currency-permission", {
+      token: personalToken,
+      targetUsername: saved.name || session.name,
+    })
+      .then((result) => {
+        if (
+          result.canManageCurrency === true &&
+          $("closet").open &&
+          sessionStorage.getItem("cheeseAccountToken") === personalToken
+        ) {
+          $("togglePersonalAdminTools").hidden = false;
+          $("personalAdminBalance").textContent =
+            `Current balance: 🧀 ${result.cheese_balance}`;
+        }
+      })
+      .catch(console.error);
+  }
   $("profilePlayerName").textContent =
     saved.name || session?.name || me?.name || "My Mouse";
   $("fur").value = saved.color || "#ffffff";

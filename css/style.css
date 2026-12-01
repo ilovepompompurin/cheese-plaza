@@ -2843,10 +2843,10 @@ body.in-clothing-shop #clothingItems .clothing-item button {
   top: 50%;
   left: 50%;
 
-  width: 70%;
-  height: 85%;
-  max-width: 760px;
-  max-height: 85%;
+width: 70%;
+height: 85%;
+max-width: 760px;
+max-height: 85%;
 
   transform: translate(-50%, -50%);
   margin: 0;
@@ -2854,9 +2854,9 @@ body.in-clothing-shop #clothingItems .clothing-item button {
   box-sizing: border-box;
 
   border: 3px solid #d7a36f;
-  border-radius: 20px;
-  overflow-y: auto;
-  z-index: 150;
+border-radius: 20px;
+overflow: hidden;
+z-index: 150;
 }
 /* Rat Society - In-game profile close button */
 #gameCanvasWrapper #closet .profile-close {
@@ -2911,10 +2911,22 @@ body.in-clothing-shop #clothingItems .clothing-item button {
   color: #76533a;
 }
 
-#gameCanvasWrapper #closet #profileBioDisplay {
+#gameCanvasWrapper #closet #profileBioDisplay,
+#gameCanvasWrapper #closet #profileBio {
+  width: 100%;
+height: 50px;
+min-height: 50px;
+max-height: 50px;
   margin: 0;
-  line-height: 1.5;
+font-size: 16px;
+line-height: 1.5;
   overflow-wrap: anywhere;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  resize: none;
+  scrollbar-width: thin;
+  scrollbar-color: #d7a36f transparent;
 }
 /* Rat Society - Profile button theme */
 #gameCanvasWrapper #closet .profile-actions button,
@@ -2966,6 +2978,7 @@ body.in-clothing-shop #clothingItems .clothing-item button {
 
 #gameCanvasWrapper #closet #preview {
   max-width: 260px;
+  transform: translateY(-20px);
 }
 
 #gameCanvasWrapper #closet .profile-actions {
@@ -3004,6 +3017,7 @@ body.in-clothing-shop #clothingItems .clothing-item button {
     height: 310px !important;
     min-height: 0 !important;
     box-sizing: border-box;
+    box-shadow: none !important;
 }
 
 #gameCanvasWrapper #closet .profile-avatar h3,
@@ -3045,11 +3059,11 @@ transform-origin: center 27%;
 /* Compact wardrobe slots */
 #closet #profileOutfitGrid {
     display: grid;
-    grid-template-columns: repeat(2, 85px) !important;
-    grid-template-rows: repeat(2, 85px) !important;
-    width: 182px !important;
-    height: 182px !important;
-    min-height: 182px !important;
+    grid-template-columns: repeat(2, 100px) !important;
+    grid-template-rows: repeat(2, 100px) !important;
+    width: 212px !important;
+    height: 212px !important;
+    min-height: 212px !important;
     gap: 12px !important;
     margin: 24px auto 0 !important;
     justify-content: center;
@@ -3059,8 +3073,8 @@ transform-origin: center 27%;
 }
 
 #closet #profileOutfitGrid .profile-outfit-item {
-    width: 85px !important;
-    height: 85px !important;
+width: 100px !important;
+height: 100px !important;
     min-height: 0 !important;
     margin: 0 !important;
     box-sizing: border-box;
@@ -3071,13 +3085,14 @@ transform-origin: center 27%;
 }
 /* Compact wardrobe panel */
 #closet .profile-outfits {
-    height: 414px !important;
+    height: 440px !important;
     min-height: 0 !important;
     box-sizing: border-box;
 }
+
 #closet #profileOutfitGrid .profile-outfit-item {
-    width: 85px !important;
-    height: 85px !important;
+    width: 100px !important;
+    height: 100px !important;
     min-height: 0 !important;
     box-sizing: border-box;
 }
@@ -3260,7 +3275,7 @@ transform-origin: center 27%;
 }
 /* My Profile - compact bottom buttons */
 #gameCanvasWrapper #closet > .profile-actions {
-    margin-top: 0 !important;
+margin-top: -25px !important;
     margin-bottom: 0 !important;
     padding: 0 !important;
 }
@@ -3354,4 +3369,129 @@ body.in-clothing-shop #clothingItems:has(.accessory-item) {
 body.in-clothing-shop #clothingItems .accessory-item {
   min-height: 13.4cqw;
   flex-shrink: 0;
+}
+/* Personal Admin Tools - replace wardrobe */
+#closet:has(#personalAdminCurrencyManager:not([hidden])) .profile-outfits {
+    display: none !important;
+}
+
+#closet #personalAdminCurrencyManager:not([hidden]) {
+    position: absolute;
+    top: 66px;
+    right: 20px;
+    width: 38%;
+    height: 440px;
+    padding: 16px;
+    box-sizing: border-box;
+    background: #fff0dc;
+    border: 1px solid #e5b17d;
+    border-radius: 12px;
+    overflow-y: auto;
+}
+
+#closet #personalAdminCurrencyManager[hidden],
+#closet #togglePersonalAdminTools[hidden] {
+    display: none !important;
+}
+
+#closet #togglePersonalAdminTools {
+    position: static;
+    background: #efa55a;
+    color: #76533a;
+    border-radius: 12px;
+}
+
+#closet #togglePersonalAdminTools:hover {
+    background: #c5d9a5;
+}
+/* Personal Admin Manager - text and button spacing */
+#closet #personalAdminCurrencyManager h3 {
+    font-size: 18px !important;
+    line-height: 1.4 !important;
+    margin: 0 0 20px !important;
+}
+
+#closet #personalAdminBalance {
+    font-size: 16px;
+    line-height: 1.5;
+    margin-bottom: 20px;
+}
+
+#closet #personalAdminCurrencyManager label {
+    display: block;
+    margin-bottom: 8px;
+    line-height: 1.5;
+}
+
+#closet #personalAdminAmount {
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 16px;
+}
+
+#closet #personalAdminCurrencyManager .profile-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 0 !important;
+}
+
+#closet #personalAdminCurrencyManager button {
+    width: 100%;
+    height: auto !important;
+    padding: 10px !important;
+    line-height: 1.4 !important;
+    white-space: nowrap;
+    background: #efa55a;
+    color: #76533a;
+}
+
+#closet #personalAdminCurrencyManager button:hover {
+    background: #c5d9a5;
+}
+/* Personal Admin Manager - spacing fix */
+#closet #personalAdminCurrencyManager:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    color: #76533a;
+}
+
+#closet #personalAdminCurrencyManager h3 {
+    font-size: 18px;
+    line-height: 1.3;
+    margin: 0;
+}
+
+#closet #personalAdminCurrencyManager p,
+#closet #personalAdminCurrencyManager label {
+    line-height: 1.4;
+    margin: 0;
+}
+
+#closet #personalAdminCurrencyManager input {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+#closet #personalAdminCurrencyManager .profile-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+#closet #personalAdminCurrencyManager button {
+    height: auto;
+    min-height: 36px;
+    padding: 8px 10px;
+    line-height: 1.3;
+    white-space: normal;
+    background: #efa55a;
+    color: #76533a;
+}
+
+#closet #personalAdminCurrencyManager button:hover {
+    background: #c5d9a5;
 }

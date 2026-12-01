@@ -173,6 +173,7 @@
               <button id="cancelStyle" type="button" class="profile-close">
                 ×
               </button>
+
               <h2>🐭 My Profile</h2>
 
               <!-- Character preview and biography -->
@@ -289,12 +290,41 @@
                   </select>
                 </label>
               </div>
+              <!-- Personal Admin Currency Manager -->
+              <div id="personalAdminCurrencyManager" hidden>
+                <h3>🧀 Admin Currency Manager</h3>
 
+                <p id="personalAdminBalance">Current balance: Loading...</p>
+
+                <label for="personalAdminAmount">Cheese amount</label>
+                <input
+                  id="personalAdminAmount"
+                  type="number"
+                  min="1"
+                  step="1"
+                  placeholder="Enter amount"
+                />
+
+                <div class="profile-actions">
+                  <button id="personalAdminGive" type="button">
+                    + Give Cheese
+                  </button>
+
+                  <button id="personalAdminTake" type="button">
+                    − Take Cheese
+                  </button>
+                </div>
+
+                <p id="personalAdminMessage" role="status"></p>
+              </div>
               <!-- Profile actions -->
 
               <div class="profile-actions">
                 <button id="saveStyle" type="button">Save Look</button>
                 <button id="editBio" type="button">Edit Bio</button>
+                <button id="togglePersonalAdminTools" type="button" hidden>
+                  🧀 Admin Tools
+                </button>
               </div>
             </dialog>
             <!-- View Players panel -->
