@@ -444,6 +444,12 @@ function verifyAdminPassword(password) {
 }
 
 const rooms = new Map();
+// Public area spawn locations
+const publicAreaSpawns = {
+  town: { x: 500, y: 520 },
+  beach: { x: 500, y: 450 },
+  park: { x: 500, y: 450 },
+};
 
 /* Server-side Cheese currency */
 const playerCheese = new Map();
@@ -2368,18 +2374,20 @@ If you did not request this, you can ignore this email.`,
         p.jumpStartTime = now;
       }
     } else if (u.pathname === "/area") {
-      if (b.area === "town" || r.players.has(b.area)) {
-        p.area = b.area;
+      // Check whether the destination is a public area
+      if (Object.hasOwn(publicAreaSpawns, b.area)) {
+        const spawn = publicAreaSpawns[b.area];
 
-        if (b.area === "town") {
-          // Shopping District spawn point
-          p.x = 500;
-          p.y = 575;
-        } else {
-          // Home spawn point
-          p.x = 500;
-          p.y = 350;
-        }
+        p.area = b.area;
+        p.x = spawn.x;
+        p.y = spawn.y;
+      } else if (r.players.has(b.area)) {
+        // Player home
+        p.area = b.area;
+        p.x = 500;
+        p.y = 350;
+      } else {
+        return send(res, { error: "Unknown destination." }, 400);
       }
     } else if (u.pathname === "/style") {
       // Validate outfit ownership before updating appearance

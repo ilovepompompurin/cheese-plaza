@@ -3495,3 +3495,99 @@ body.in-clothing-shop #clothingItems .accessory-item {
 #closet #personalAdminCurrencyManager button:hover {
     background: #c5d9a5;
 }
+/* Rat Society travel map */
+#travelMap {
+  width: 460px;
+  max-width: 85vw;
+  padding: 24px;
+  background: #fff0dc;
+  color: #76533a;
+  border: 2px solid #e5b17d;
+  border-radius: 16px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+#travelMap::backdrop {
+  background: rgba(0, 0, 0, 0.4);
+}
+
+#travelMap h2 {
+  margin: 0 0 20px;
+  color: #76533a;
+}
+
+#travelDestinations {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+#travelMap button {
+  background: #efa55a;
+  color: #76533a;
+  border: 1px solid #e5b17d;
+  border-radius: 12px;
+  padding: 14px 10px;
+  cursor: pointer;
+  font-size: 15px;
+}
+
+#travelMap button:hover:not(:disabled) {
+  background: #c5d9a5;
+}
+
+#travelMap button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+#closeTravelMap {
+  width: 100%;
+}
+/* Local Collision Editor */
+#collisionEditorToolbar {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  width: max-content;
+  max-width: 95vw;
+  padding: 12px;
+
+  background: #fff0dc;
+  color: #76533a;
+  border: 2px solid #e5b17d;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px #00000026;
+}
+
+#collisionEditorToolbar button {
+  background: #efa55a;
+  color: #76533a;
+  border: 1px solid #e5b17d;
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+#collisionEditorToolbar button:hover {
+  background: #c5d9a5;
+}
+
+#collisionStatus {
+  font-size: 12px;
+  font-weight: bold;
+}

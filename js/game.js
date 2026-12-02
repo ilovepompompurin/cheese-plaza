@@ -7,6 +7,22 @@ characterImage.src = "/assets/characters/base.png";
 // Shopping District background
 const townImage = new Image();
 townImage.src = "/assets/maps/town.png";
+// Beach umbrella foreground
+const beachUmbrellaImage = new Image();
+beachUmbrellaImage.src = "/assets/maps/beach/canopy.webp";
+// Beach umbrella pole layer
+const beachUmbrellaPoleImage = new Image();
+beachUmbrellaPoleImage.src = "/assets/maps/beach/pole.webp";
+// Beach water animation frames
+const beachWaveFrames = [];
+
+for (let i = 1; i <= 4; i++) {
+  const frame = new Image();
+  frame.src = `/assets/maps/beach/wave-${i}.png`;
+  beachWaveFrames.push(frame);
+}
+
+const beachWaveFrameDuration = 300;
 
 // Cane's Threads dressing room background
 const clothingRoomImage = new Image();
@@ -582,6 +598,115 @@ function startJump() {
   api("/jump", {}).catch((error) => {
     console.error("Jump request failed:", error);
   });
+}
+// Public areas — Rat Society
+const publicAreas = {
+  town: {
+    name: "Shopping District",
+    spawn: { x: 500, y: 520 },
+    entrances: [
+      {
+        destination: "beach",
+        x: 25,
+        y: 555,
+        width: 120,
+        height: 45,
+      },
+      {
+        destination: "park",
+        x: 855,
+        y: 555,
+        width: 120,
+        height: 45,
+      },
+    ],
+  },
+
+  beach: {
+    name: "Beach",
+    background: "/assets/maps/beach.png",
+    spawn: { x: 500, y: 450 },
+    collisions: [
+      {
+        points: [
+          { x: 1, y: 61 },
+          { x: 176, y: 59 },
+          { x: 122, y: 113 },
+          { x: 95, y: 178 },
+          { x: 87, y: 236 },
+          { x: 107, y: 246 },
+          { x: 199, y: 262 },
+          { x: 339, y: 269 },
+          { x: 324, y: 235 },
+          { x: 354, y: 184 },
+          { x: 379, y: 211 },
+          { x: 404, y: 216 },
+          { x: 396, y: 261 },
+          { x: 436, y: 248 },
+          { x: 454, y: 233 },
+          { x: 442, y: 160 },
+          { x: 404, y: 94 },
+          { x: 359, y: 60 },
+          { x: 757, y: 87 },
+          { x: 768, y: 76 },
+          { x: 942, y: 96 },
+          { x: 954, y: 110 },
+          { x: 998, y: 118 },
+          { x: 998, y: 27 },
+          { x: 2, y: 1 },
+        ],
+      },
+    ],
+    entrances: [
+      {
+        destination: "town",
+        x: 790,
+        y: 85,
+        width: 160,
+        height: 55,
+      },
+    ],
+  },
+
+  park: {
+    name: "Park",
+    background: "/assets/maps/park.png",
+    spawn: { x: 500, y: 450 },
+        collisions: [
+      {
+        points: [
+          { x: -1, y: 120 },
+          { x: 46, y: 110 },
+          { x: 57, y: 96 },
+          { x: 231, y: 78 },
+          { x: 242, y: 86 },
+          { x: 578, y: 63 },
+          { x: 996, y: 63 },
+          { x: 995, y: 1 },
+          { x: 4, y: 3 },
+        ],
+      },
+    ],
+    entrances: [
+      {
+        destination: "town",
+        x: 65,
+        y: 85,
+        width: 160,
+        height: 55,
+      },
+    ],
+  },
+};
+// Automatically load public area backgrounds
+const publicAreaImages = {};
+
+for (const [id, config] of Object.entries(publicAreas)) {
+  if (!config.background) continue;
+
+  const image = new Image();
+  image.src = config.background;
+  publicAreaImages[id] = image;
 }
 let area = "town",
   editing = false,
@@ -1498,7 +1623,7 @@ canvas.onclick = (e) => {
   let y = ((e.clientY - r.top) * 600) / r.height;
 
   // Convert screen coordinates to town coordinates when zoomed
-  if (area === "town" && currentShop !== "clothing") {
+  if (Object.hasOwn(publicAreas, area) && currentShop !== "clothing") {
     const viewWidth = 1000 / cameraZoom;
     const viewHeight = 600 / cameraZoom;
 
@@ -1515,7 +1640,57 @@ canvas.onclick = (e) => {
     x = cameraX + x / cameraZoom;
     y = cameraY + y / cameraZoom;
   }
+  // Remove a collision wall by clicking on it
+if (
+  collisionEditorAllowed &&
+  collisionRemoveMode &&
+  Object.hasOwn(publicAreas, area) &&
+  !currentShop
+) {
+  const collisions =
+    area === "town"
+      ? townCollisions
+      : publicAreas[area]?.collisions || [];
 
+  const index = collisions.findLastIndex((zone) => {
+    if (Array.isArray(zone.points)) {
+      return isInsidePolygon(x, y, zone.points);
+    }
+
+    return (
+      x >= zone.x &&
+      x <= zone.x + zone.width &&
+      y >= zone.y &&
+      y <= zone.y + zone.height
+    );
+  });
+
+  if (index !== -1) {
+    collisions.splice(index, 1);
+    saveCollisionWalls();
+    $("collisionStatus").textContent = "Wall removed!";
+  } else {
+    $("collisionStatus").textContent = "No wall found here";
+  }
+
+  keys.clear();
+  target = null;
+  return;
+}
+  // Place collision polygon points
+  if (collisionEditorAllowed && collisionEditorActive) {
+    collisionDraftPoints.push({
+      x: Math.round(x),
+      y: Math.round(y),
+    });
+
+    $("collisionStatus").textContent =
+      `Points: ${collisionDraftPoints.length}`;
+
+    keys.clear();
+    target = null;
+    return;
+  }
   // Cane's Threads shopkeeper interaction
   if (currentShop === "clothing") {
     // Pink shopkeeper on the right side of the shop
@@ -1868,7 +2043,23 @@ canvas.onclick = (e) => {
     saveHome();
     return;
   }
+// Place collision polygon points
+if (collisionEditorAllowed && collisionEditorActive) {
+  if (!Object.hasOwn(publicAreas, area) || currentShop) return;
 
+  collisionDraftPoints.push({
+    x: Math.round(x),
+    y: Math.round(y),
+  });
+
+  keys.clear();
+  target = null;
+
+  $("collisionStatus").textContent =
+    `${collisionDraftPoints.length} points placed`;
+
+  return;
+}
   // Check whether another player's character was clicked
   const clickedPlayer = getClickedPlayer(x, y);
 
@@ -2024,24 +2215,6 @@ function world() {
   // Display Shopping District
   if (townImage.complete && townImage.naturalWidth > 0) {
     ctx.drawImage(townImage, 0, 0, 1000, 600);
-
-    // Show collision zones while testing
-    const showCollisionZones = false;
-
-    if (showCollisionZones) {
-      ctx.save();
-
-      for (const zone of townCollisions) {
-        ctx.fillStyle = "rgba(255, 0, 0, 0.3)";
-        ctx.strokeStyle = "red";
-        ctx.lineWidth = 2;
-
-        ctx.fillRect(zone.x, zone.y, zone.width, zone.height);
-        ctx.strokeRect(zone.x, zone.y, zone.width, zone.height);
-      }
-
-      ctx.restore();
-    }
   }
 }
 
@@ -2069,6 +2242,16 @@ async function go(a) {
   try {
     await api("/area", { area: a });
     area = a;
+    // Reset collision editor when changing areas
+if (collisionEditorAllowed) {
+  collisionEditorActive = false;
+  collisionRemoveMode = false;
+  collisionDraftPoints.length = 0;
+
+  $("collisionDraw").textContent = "Draw Polygon";
+  $("collisionRemove").textContent = "Remove Wall";
+  $("collisionStatus").textContent = "Ready";
+}
 
     // Close Cane's Threads when changing locations
     currentShop = null;
@@ -2098,26 +2281,22 @@ async function go(a) {
     keys.clear();
 
     if (me) {
-      if (a === "town") {
-        // Shopping District spawn point
+      // Use the destination's configured spawn point
+      const spawn = Object.hasOwn(publicAreas, a)
+        ? publicAreas[a].spawn
+        : { x: 500, y: 350 };
 
-        me.x = 500;
-        me.y = 520;
-      } else {
-        // Home spawn point
-        me.x = 500;
-        me.y = 350;
-      }
+      me.x = spawn.x;
+      me.y = spawn.y;
 
       me.dirty = true;
     }
 
-    $("areaTitle").textContent =
-      a === "town"
-        ? "Town square"
-        : a === session.id
-          ? "My home"
-          : (players.find((p) => p.id === a)?.name || "Friend") + "’s home";
+    $("areaTitle").textContent = Object.hasOwn(publicAreas, a)
+      ? publicAreas[a].name
+      : a === session.id
+        ? "My home"
+        : (players.find((p) => p.id === a)?.name || "Friend") + "’s home";
   } catch (e) {
     $("status").textContent = e.message;
   }
@@ -2130,7 +2309,39 @@ function saveHome() {
   );
 }
 $("myHome").onclick = () => go(session?.id);
-$("town").onclick = () => go("town");
+// Open the travel map
+$("town").onclick = () => {
+  if (!session) return;
+
+  const destinations = $("travelDestinations");
+  destinations.replaceChildren();
+
+  // Generate a button for every public area
+  for (const [id, config] of Object.entries(publicAreas)) {
+    const button = document.createElement("button");
+
+    button.type = "button";
+    button.textContent = config.name;
+    button.disabled = area === id && !currentShop;
+
+    button.onclick = async () => {
+      $("travelMap").close();
+      await go(id);
+    };
+
+    destinations.appendChild(button);
+  }
+
+  keys.clear();
+  target = null;
+
+  $("travelMap").showModal();
+};
+
+// Close the travel map
+$("closeTravelMap").onclick = () => {
+  $("travelMap").close();
+};
 $("decorate").onclick = () => {
   editing = true;
   keys.clear();
@@ -2780,7 +2991,7 @@ $("saveStyle").onclick = async () => {
 
 /* Find a player clicked in the Shopping District */
 function getClickedPlayer(x, y) {
-  if (area !== "town" || currentShop === "clothing") {
+  if (!Object.hasOwn(publicAreas, area) || currentShop === "clothing") {
     return null;
   }
 
@@ -3013,68 +3224,448 @@ let prev = performance.now();
 
 /* Shopping District collision zones */
 
+
 const townCollisions = [
-  // Sky — prevent players from walking above the buildings
-
-  // SKY — Block the entire blue background
-
-  // Top sky
-  { x: 0, y: 0, width: 1000, height: 165 },
-
-  // Left edge of the map
-  { x: 0, y: 165, width: 45, height: 255 },
-
-  // Sky between Cheese Café and Whiskers
-  { x: 305, y: 165, width: 23, height: 245 },
-
-  // Sky between Whiskers and Cane's Threads
-  { x: 638, y: 165, width: 12, height: 240 },
-
-  // Right edge of the map
-  { x: 980, y: 165, width: 20, height: 255 },
-
-  // Cheese Café — upper building area
-  { x: 45, y: 105, width: 260, height: 245 },
-
-  // Left and right sides near the café entrance
-  { x: 45, y: 350, width: 35, height: 115 },
-  { x: 235, y: 350, width: 70, height: 115 },
-
-  // Whiskers — upper building area
-  { x: 328, y: 165, width: 310, height: 175 },
-
-  // Lower building sections, leaving the doorway open
-  { x: 328, y: 340, width: 200, height: 120 },
-  { x: 590, y: 340, width: 48, height: 115 },
-
-  // Cane's Threads — upper building
-  { x: 650, y: 105, width: 330, height: 225 },
-
-  // Lower building walls — leave entrance accessible
-  { x: 650, y: 330, width: 33, height: 125 },
-  { x: 755, y: 330, width: 225, height: 125 },
+  {
+    points: [
+      { x: -1, y: 419 },
+      { x: 47, y: 407 },
+      { x: 45, y: 434 },
+      { x: 99, y: 455 },
+      { x: 98, y: 373 },
+      { x: 211, y: 377 },
+      { x: 212, y: 460 },
+      { x: 241, y: 456 },
+      { x: 294, y: 425 },
+      { x: 293, y: 403 },
+      { x: 341, y: 404 },
+      { x: 341, y: 423 },
+      { x: 383, y: 441 },
+      { x: 464, y: 450 },
+      { x: 531, y: 445 },
+      { x: 526, y: 347 },
+      { x: 587, y: 338 },
+      { x: 593, y: 433 },
+      { x: 615, y: 419 },
+      { x: 628, y: 400 },
+      { x: 680, y: 399 },
+      { x: 685, y: 430 },
+      { x: 692, y: 433 },
+      { x: 691, y: 349 },
+      { x: 749, y: 351 },
+      { x: 747, y: 436 },
+      { x: 749, y: 455 },
+      { x: 810, y: 464 },
+      { x: 930, y: 433 },
+      { x: 935, y: 418 },
+      { x: 998, y: 434 },
+      { x: 993, y: 3 },
+      { x: 0, y: 4 },
+    ],
+  },
 ];
+// Save collision walls for every public area
+function saveCollisionWalls() {
+  const collisionData = {};
 
+  for (const [id, config] of Object.entries(publicAreas)) {
+    collisionData[id] =
+      id === "town"
+        ? townCollisions
+        : config.collisions || [];
+  }
+
+  localStorage.setItem(
+    "ratSocietyCollisionWalls",
+    JSON.stringify(collisionData)
+  );
+}
+// Local collision editor settings
+const collisionEditorAllowed = ["localhost", "127.0.0.1"].includes(
+  window.location.hostname,
+);
+
+let collisionEditorActive = false;
+let showCollisionWalls = false;
+let collisionDraftPoints = [];
+let collisionRemoveMode = false;
+// Restore locally saved collision walls
+function loadCollisionWalls() {
+  if (!collisionEditorAllowed) return;
+
+  try {
+    const savedWalls = JSON.parse(
+      localStorage.getItem("ratSocietyCollisionWalls") || "{}"
+    );
+
+    for (const [id, config] of Object.entries(publicAreas)) {
+      if (!Array.isArray(savedWalls[id])) continue;
+
+      if (id === "town") {
+        townCollisions.splice(
+          0,
+          townCollisions.length,
+          ...savedWalls[id]
+        );
+      } else {
+        config.collisions = savedWalls[id];
+      }
+    }
+  } catch (error) {
+    console.error("Unable to restore collision walls:", error);
+  }
+}
+
+// loadCollisionWalls();
+// Create the local collision editor toolbar
+if (collisionEditorAllowed) {
+  const toolbar = document.createElement("div");
+
+  toolbar.id = "collisionEditorToolbar";
+
+  toolbar.innerHTML = `
+    <strong>🧱 Collision Editor</strong>
+    <button id="collisionToggle">Show Walls</button>
+    <button id="collisionDraw">Draw Polygon</button>
+    <button id="collisionUndo">Undo Point</button>
+    <button id="collisionFinish">Finish Polygon</button>
+    <button id="collisionClear">Clear Draft</button>
+    <button id="collisionRemove">Remove Wall</button>
+    <button id="collisionExport">Export Walls</button>
+    <button id="collisionExportAll">Export All</button>
+    <span id="collisionStatus">Ready</span>
+  `;
+
+  document.body.appendChild(toolbar);
+  // Toggle collision wall visibility
+  $("collisionToggle").onclick = () => {
+    showCollisionWalls = !showCollisionWalls;
+
+    $("collisionToggle").textContent = showCollisionWalls
+      ? "Hide Walls"
+      : "Show Walls";
+
+    $("collisionStatus").textContent = showCollisionWalls
+      ? "Walls visible"
+      : "Walls hidden";
+  };
+  // Activate collision wall removal mode
+$("collisionRemove").onclick = () => {
+  if (!session || !Object.hasOwn(publicAreas, area) || currentShop) {
+    $("collisionStatus").textContent = "Enter a public area first";
+    return;
+  }
+
+  collisionRemoveMode = !collisionRemoveMode;
+  collisionEditorActive = false;
+  collisionDraftPoints = [];
+
+  keys.clear();
+  target = null;
+
+  if (collisionRemoveMode) {
+    showCollisionWalls = true;
+  }
+
+  $("collisionDraw").textContent = "Draw Polygon";
+
+  $("collisionToggle").textContent =
+    showCollisionWalls ? "Hide Walls" : "Show Walls";
+
+  $("collisionRemove").textContent =
+    collisionRemoveMode ? "Cancel Removal" : "Remove Wall";
+
+  $("collisionStatus").textContent =
+    collisionRemoveMode
+      ? "Click a wall to remove it"
+      : "Removal cancelled";
+};
+  // Activate polygon drawing mode
+$("collisionDraw").onclick = () => {
+  if (!session || !Object.hasOwn(publicAreas, area) || currentShop) {
+    $("collisionStatus").textContent = "Enter a public area first";
+    return;
+  }
+
+collisionRemoveMode = false;
+$("collisionRemove").textContent = "Remove Wall";
+
+collisionEditorActive = !collisionEditorActive;
+collisionDraftPoints = [];
+
+  if (collisionEditorActive) {
+    showCollisionWalls = true;
+    keys.clear();
+    target = null;
+  }
+
+  $("collisionToggle").textContent =
+    showCollisionWalls ? "Hide Walls" : "Show Walls";
+
+  $("collisionDraw").textContent =
+    collisionEditorActive ? "Cancel Drawing" : "Draw Polygon";
+
+  $("collisionStatus").textContent =
+    collisionEditorActive
+      ? "Click the map to place points"
+      : "Drawing cancelled";
+};
+// Export current town collision zones
+function exportTownCollisions() {
+  if (!Object.hasOwn(publicAreas, area) || currentShop) {
+    $("collisionStatus").textContent = "Enter a public area first";
+    return;
+  }
+
+  const collisions =
+    area === "town"
+      ? townCollisions
+      : publicAreas[area]?.collisions || [];
+
+  const output = JSON.stringify(collisions, null, 2);
+  const areaName = publicAreas[area].name;
+
+  navigator.clipboard.writeText(output)
+    .then(() => {
+      $("collisionStatus").textContent =
+        `${areaName} walls copied!`;
+    })
+    .catch(() => {
+      console.log(output);
+      $("collisionStatus").textContent =
+        `${areaName} walls printed to console.`;
+    });
+}
+// Connect the collision export button
+$("collisionExport").onclick = () => {
+  if (!collisionEditorAllowed) return;
+
+  exportTownCollisions();
+};
+// Export collision walls from all public areas
+$("collisionExportAll").onclick = async () => {
+  if (!collisionEditorAllowed) return;
+
+  const collisionData = {};
+
+  for (const [id, config] of Object.entries(publicAreas)) {
+    collisionData[id] =
+      id === "town"
+        ? townCollisions
+        : config.collisions || [];
+  }
+
+  const output = JSON.stringify(collisionData, null, 2);
+
+  try {
+    await navigator.clipboard.writeText(output);
+
+    $("collisionStatus").textContent =
+      "All map walls copied!";
+  } catch (error) {
+    console.log(output);
+
+    $("collisionStatus").textContent =
+      "All map walls printed to console.";
+  }
+};
+// Finish the current collision polygon
+$("collisionFinish").onclick = () => {
+  if (!collisionEditorAllowed || !collisionEditorActive) return;
+
+  if (collisionDraftPoints.length < 3) {
+    $("collisionStatus").textContent =
+      "At least 3 points required.";
+    return;
+  }
+
+const collisions =
+  area === "town"
+    ? townCollisions
+    : (publicAreas[area].collisions ??= []);
+
+collisions.push({
+    points: collisionDraftPoints.map(point => ({
+      x: point.x,
+      y: point.y,
+    })),
+  });
+
+  collisionDraftPoints.length = 0;
+  collisionEditorActive = false;
+  showCollisionWalls = true;
+saveCollisionWalls();
+$("collisionDraw").textContent = "Draw Polygon";
+$("collisionToggle").textContent = "Hide Walls";
+  $("collisionStatus").textContent = "Polygon created!";
+};
+// Undo the last polygon point using the toolbar
+$("collisionUndo").onclick = () => {
+  if (!collisionEditorActive) return;
+
+  collisionDraftPoints.pop();
+
+  $("collisionStatus").textContent =
+    `Points: ${collisionDraftPoints.length}`;
+};
+// Clear all unfinished polygon points
+$("collisionClear").onclick = () => {
+  if (!collisionEditorActive) return;
+
+  collisionDraftPoints.length = 0;
+
+  $("collisionStatus").textContent =
+    "Draft cleared. Click the map to place points.";
+};
+// Undo the last polygon point using Backspace
+window.addEventListener("keydown", (e) => {
+  if (!collisionEditorAllowed || !collisionEditorActive) return;
+
+  if (e.key === "Backspace") {
+    if (e.target.matches("input, textarea, [contenteditable]")) return;
+
+    e.preventDefault();
+
+    collisionDraftPoints.pop();
+
+    $("collisionStatus").textContent =
+      `Points: ${collisionDraftPoints.length}`;
+  }
+});
+}
+// Check whether a position is inside a polygon
+function isInsidePolygon(x, y, points) {
+  let inside = false;
+
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i];
+    const b = points[j];
+
+    const intersects =
+      a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x;
+
+    if (intersects) {
+      inside = !inside;
+    }
+  }
+
+  return inside;
+}
 /* Check whether a position is blocked */
 function isTownBlocked(x, y) {
-  if (area !== "town" || currentShop === "clothing") {
+  if (currentShop === "clothing") {
     return false;
   }
 
-  return townCollisions.some(
-    (zone) =>
+  const collisions =
+    area === "town" ? townCollisions : publicAreas[area]?.collisions || [];
+
+  return collisions.some((zone) => {
+// Custom polygon collision with player buffer
+if (Array.isArray(zone.points)) {
+const radiusX = 8;
+const radiusY = 16;
+
+  if (isInsidePolygon(x, y, zone.points)) {
+    return true;
+  }
+
+  for (let angle = 0; angle < 360; angle += 45) {
+    const radians = angle * Math.PI / 180;
+const checkX = x + Math.cos(radians) * radiusX;
+const checkY = y + Math.sin(radians) *
+  (Math.sin(radians) < 0 ? 5 : radiusY);
+
+    if (isInsidePolygon(checkX, checkY, zone.points)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+    // Existing rectangular collision
+    return (
       x >= zone.x &&
       x <= zone.x + zone.width &&
       y >= zone.y &&
-      y <= zone.y + zone.height,
-  );
+      y <= zone.y + zone.height
+    );
+  });
 }
+// Automatic travel between public areas
+let entranceTravelPending = false;
 
+async function checkPublicEntrance() {
+  if (!session || !me || currentShop || entranceTravelPending) return;
+
+  const entrances = publicAreas[area]?.entrances || [];
+
+  const entrance = entrances.find(
+    (zone) =>
+      me.x >= zone.x &&
+      me.x <= zone.x + zone.width &&
+      me.y >= zone.y &&
+      me.y <= zone.y + zone.height,
+  );
+
+  if (!entrance) return;
+
+  entranceTravelPending = true;
+  keys.clear();
+  target = null;
+
+  try {
+    await go(entrance.destination);
+  } finally {
+    entranceTravelPending = false;
+  }
+}
+// Draw collision walls for local development
+function drawCollisionWalls() {
+  if (!collisionEditorAllowed || !showCollisionWalls) return;
+  if (currentShop || !Object.hasOwn(publicAreas, area)) return;
+
+  const collisions =
+    area === "town"
+      ? townCollisions
+      : publicAreas[area]?.collisions || [];
+
+  ctx.save();
+
+  ctx.fillStyle = "rgba(255, 0, 0, 0.25)";
+  ctx.strokeStyle = "#ff3333";
+  ctx.lineWidth = 2;
+
+  for (const zone of collisions) {
+    ctx.beginPath();
+
+    if (Array.isArray(zone.points)) {
+      if (zone.points.length < 3) continue;
+
+      ctx.moveTo(zone.points[0].x, zone.points[0].y);
+
+      for (const point of zone.points.slice(1)) {
+        ctx.lineTo(point.x, point.y);
+      }
+
+      ctx.closePath();
+    } else {
+      ctx.rect(zone.x, zone.y, zone.width, zone.height);
+    }
+
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
 function tick(t) {
   const dt = Math.min((t - prev) / 1000, 0.05);
   prev = t;
 
   checkShopEntrance();
+  checkPublicEntrance();
 
   if (me && currentShop !== "clothing") {
     let dx =
@@ -3094,17 +3685,44 @@ function tick(t) {
     const len = Math.hypot(dx, dy);
     if (len) {
       const nextX = Math.max(25, Math.min(975, me.x + (dx / len) * 170 * dt));
-      const nextY = Math.max(25, Math.min(800, me.y + (dy / len) * 170 * dt));
+      const nextY = Math.max(25, Math.min(575, me.y + (dy / len) * 170 * dt));
 
-      // Check horizontal movement
-      if (!isTownBlocked(nextX, me.y)) {
-        me.x = nextX;
-      }
+// Smooth movement and wall sliding
+if (!isTownBlocked(nextX, nextY)) {
+  me.x = nextX;
+  me.y = nextY;
+} else {
+  const moveX = nextX - me.x;
+  const moveY = nextY - me.y;
+  const angle = Math.atan2(moveY, moveX);
+  const distance = Math.hypot(moveX, moveY);
 
-      // Check vertical movement
-      if (!isTownBlocked(me.x, nextY)) {
-        me.y = nextY;
+  for (let offset = 15; offset <= 90; offset += 15) {
+    let moved = false;
+
+    for (const direction of [-1, 1]) {
+      const slideAngle =
+        angle + direction * offset * Math.PI / 180;
+
+      const slideX = Math.max(25, Math.min(
+        975, me.x + Math.cos(slideAngle) * distance
+      ));
+
+      const slideY = Math.max(25, Math.min(
+        575, me.y + Math.sin(slideAngle) * distance
+      ));
+
+      if (!isTownBlocked(slideX, slideY)) {
+        me.x = slideX;
+        me.y = slideY;
+        moved = true;
+        break;
       }
+    }
+
+    if (moved) break;
+  }
+}
     }
     if (t - lastSend > 85 && (len || me.dirty)) {
       lastSend = t;
@@ -3114,7 +3732,8 @@ function tick(t) {
   }
 
   // Camera follows the player when zoomed in
-  const useTownCamera = area === "town" && currentShop !== "clothing";
+  const useTownCamera =
+    Object.hasOwn(publicAreas, area) && currentShop !== "clothing";
 
   if (useTownCamera) {
     ctx.save();
@@ -3140,22 +3759,118 @@ function tick(t) {
   }
 
   if (area === "town") world();
-  else {
+  if (area === "town") {
+    world();
+  } else if (Object.hasOwn(publicAreas, area)) {
+    // Draw the current public area's background
+    const image = publicAreaImages[area];
+
+    if (image && image.complete && image.naturalWidth) {
+      ctx.drawImage(image, 0, 0, 1000, 600);
+    } else {
+      // Temporary background until artwork is available
+      ctx.fillStyle = "#e8dfcf";
+      ctx.fillRect(0, 0, 1000, 600);
+    }
+  } else {
     const owner = players.find((p) => p.id === area);
     if (!owner && area !== session?.id) {
       go("town");
       world();
     } else drawHome(area === session?.id ? layout : owner.home);
   }
+  // Animate beach water
+if (area === "beach") {
+  const frameIndex =
+    Math.floor(t / beachWaveFrameDuration) %
+    beachWaveFrames.length;
 
-  // Draw players normally in the Shopping District
-  if (currentShop !== "clothing") {
-    for (const p of [...players]
-      .filter((p) => p.area === area)
-      .sort((a, b) => a.y - b.y)) {
-      avatar(p.id === session?.id && me ? { ...p, x: me.x, y: me.y } : p);
-    }
+  const waveFrame = beachWaveFrames[frameIndex];
+
+  if (waveFrame.complete && waveFrame.naturalWidth > 0) {
+    ctx.drawImage(waveFrame, 0, 0, 1000, 600);
   }
+}
+// Display invisible walls when enabled
+drawCollisionWalls();
+// Draw unfinished collision polygon in any public area
+if (
+  collisionEditorAllowed &&
+  collisionEditorActive &&
+  Object.hasOwn(publicAreas, area) &&
+  !currentShop
+) {
+  ctx.save();
+
+  ctx.strokeStyle = "#00ff88";
+  ctx.fillStyle = "#00ff88";
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+
+  collisionDraftPoints.forEach((point, index) => {
+    if (index === 0) {
+      ctx.moveTo(point.x, point.y);
+    } else {
+      ctx.lineTo(point.x, point.y);
+    }
+  });
+
+  ctx.stroke();
+
+  for (const point of collisionDraftPoints) {
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+// Draw players and beach foreground objects by depth
+if (currentShop !== "clothing") {
+  const visiblePlayers = players
+    .filter(p => p.area === area)
+    .map(p =>
+      p.id === session?.id && me
+        ? { ...p, x: me.x, y: me.y }
+        : p
+    );
+
+  const renderObjects = visiblePlayers.map(player => ({
+    y: player.y,
+    draw: () => avatar(player)
+  }));
+
+  // Add the umbrella pole to the depth layers
+  if (
+    area === "beach" &&
+    beachUmbrellaPoleImage.complete &&
+    beachUmbrellaPoleImage.naturalWidth > 0
+  ) {
+renderObjects.push({
+  y: 203,
+      draw: () => {
+        ctx.drawImage(
+          beachUmbrellaPoleImage, 0, 0, 1000, 600
+        );
+      }
+    });
+  }
+
+  // Draw everything in depth order
+  renderObjects
+    .sort((a, b) => a.y - b.y)
+    .forEach(object => object.draw());
+
+  // Draw the umbrella canopy above players
+  if (
+    area === "beach" &&
+    beachUmbrellaImage.complete &&
+    beachUmbrellaImage.naturalWidth > 0
+  ) {
+ctx.drawImage(beachUmbrellaImage, 0, 0, 1000, 600);
+  }
+}
   // Restore normal canvas coordinates after drawing the town
   if (useTownCamera) {
     ctx.restore();
@@ -3331,7 +4046,7 @@ document.getElementById("zoomOut").addEventListener("click", () => {
 
 /* Reset Shopping District zoom */
 document.getElementById("zoomReset").addEventListener("click", () => {
-  if (area !== "town" || currentShop === "clothing") return;
+  if (!Object.hasOwn(publicAreas, area) || currentShop === "clothing") return;
 
   cameraZoom = 1;
 });
@@ -3340,7 +4055,7 @@ document.getElementById("zoomReset").addEventListener("click", () => {
 canvas.addEventListener(
   "wheel",
   (e) => {
-    if (area !== "town" || currentShop === "clothing") return;
+    if (!Object.hasOwn(publicAreas, area) || currentShop === "clothing") return;
 
     e.preventDefault();
 
